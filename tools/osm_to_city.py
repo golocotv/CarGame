@@ -292,14 +292,6 @@ def convert(report=False):
     basilica = next(((wid, t, pts) for wid, t, pts in raw_buildings
                      if t.get("amenity") == "place_of_worship" and "Basílica" in t.get("name", "")), None)
 
-    room_ids = [wid for wid, (t, _) in ways.items() if t.get("name") in ("Cabildo de Luján", "Casa del Virrey")]
-    cabildo = None
-    if room_ids:
-        c = centroid(ring(way_pts(ways[room_ids[0]][1])))
-        hits = [(wid, t, pts) for wid, t, pts in raw_buildings if point_in_poly(c, pts)]
-        if hits:  # smallest building that contains the Cabildo room
-            cabildo = min(hits, key=lambda h: abs(signed_area(h[2])))
-
     recovas = [ring(way_pts(ids)) for wid, (t, ids) in ways.items()
                if t.get("covered") == "building_arcade" and ids[0] == ids[-1]]
     recovas = [r for r in recovas if abs(signed_area(r)) >= RECOVA_MIN_AREA]  # drop small porches
@@ -308,7 +300,7 @@ def convert(report=False):
 
     # replaced footprints: the landmark buildings plus small buildings sitting inside them
     replaced = set()
-    for lm in (basilica, cabildo):
+    for lm in (basilica,):
         if lm:
             replaced.add(lm[0])
             for wid, t, pts in raw_buildings:
@@ -414,7 +406,6 @@ def convert(report=False):
         "landmarks": {
             "monument": {"pos": list(monument)},
             "basilica": lm_entry(basilica),
-            "cabildo": lm_entry(cabildo),
             "recovas": [rv_entry(r) for r in recovas],
         },
         "plaza": plaza,
@@ -480,7 +471,7 @@ def print_report(city, raw_buildings, replaced, ntags, nodes, proj):
     print(f"OTHER AREAS: {dict(Counter(a['kind'] for a in city['areas']))}")
 
     lm = city["landmarks"]
-    for k in ("basilica", "cabildo"):
+    for k in ("basilica",):
         e = lm[k]
         if e:
             print(f"\n{k.upper()}: osm {e['osm']}, {len(e['pts'])} verts, "

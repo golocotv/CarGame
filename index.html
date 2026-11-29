@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Luján — Plaza Belgrano</title>
+  <style>
+    html, body {
+      margin: 0; height: 100%; overflow: hidden; background: #E6F2FA;
+      touch-action: none; overscroll-behavior: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #game { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      color: #2E3A44; font-size: 18px; pointer-events: none;
+    }
+    #attribution {
+      position: fixed; right: 6px; bottom: 4px; font-size: 11px; color: #2E3A44;
+      background: rgba(255, 255, 255, 0.6); padding: 2px 6px; border-radius: 4px;
+    }
+    #attribution a { color: inherit; }
+    #hint {
+      position: fixed; left: 8px; bottom: 6px; font-size: 12px; color: #2E3A44;
+      background: rgba(255, 255, 255, 0.6); padding: 3px 8px; border-radius: 4px; pointer-events: none;
+    }
+    body.touch #hint { display: none; }
+    #debug {
+      position: fixed; left: 8px; top: 8px; font: 12px/1.4 ui-monospace, monospace; color: #fff;
+      background: rgba(0, 0, 0, 0.55); padding: 4px 8px; border-radius: 4px; pointer-events: none;
+    }
+    .joy-base {
+      display: none; position: fixed; left: -60px; top: -60px; width: 120px; height: 120px;
+      border-radius: 50%; background: rgba(255, 255, 255, 0.25); border: 2px solid rgba(255, 255, 255, 0.6);
+      pointer-events: none;
+    }
+    .joy-knob {
+      position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.7);
+    }
+    #touch-buttons { display: none; position: fixed; right: 16px; bottom: 40px; gap: 12px; flex-direction: column; }
+    body.touch #touch-buttons, .coarse #touch-buttons { display: flex; }
+    #touch-buttons button {
+      width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.7);
+      background: rgba(30, 40, 50, 0.35); color: #fff; font-size: 24px; touch-action: none;
+    }
+    #touch-buttons button.on { background: rgba(30, 40, 50, 0.65); }
+    #rotate {
+      display: none; position: fixed; inset: 0; background: #2E3A44; color: #fff;
+      place-items: center; font-size: 22px; text-align: center; z-index: 10;
+    }
+    @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="loading">Cargando Luján…</div>
+  <div id="hint">Clic para mirar · WASD mover · Espacio/Q subir/bajar · Shift rápido</div>
+  <div id="touch-buttons">
+    <button data-hold="up" aria-label="Subir">▲</button>
+    <button data-hold="down" aria-label="Bajar">▼</button>
+  </div>
+  <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+  <div id="rotate">Gira el teléfono 📱↻</div>
+  <script>
+    if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('coarse');
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('dblclick', (e) => e.preventDefault());
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
