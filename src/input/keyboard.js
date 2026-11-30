@@ -2,12 +2,14 @@
 export class Keyboard {
   constructor(element) {
     this.down = new Set();
+    this.pressed = new Set(); // keys pressed since last frame (edge-triggered actions)
     this.lookDX = 0;
     this.lookDY = 0;
     this.element = element;
 
     addEventListener('keydown', (e) => {
       this.down.add(e.code);
+      if (!e.repeat) this.pressed.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
@@ -26,6 +28,17 @@ export class Keyboard {
 
   is(...codes) {
     return codes.some((c) => this.down.has(c));
+  }
+
+  // was any of these keys pressed since the last call? (clears them)
+  took(...codes) {
+    const hit = codes.some((c) => this.pressed.has(c));
+    for (const c of codes) this.pressed.delete(c);
+    return hit;
+  }
+
+  endFrame() {
+    this.pressed.clear();
   }
 
   consumeLook() {

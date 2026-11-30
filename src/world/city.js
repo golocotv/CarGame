@@ -52,7 +52,7 @@ function buildCollision(city, propColliders, piers, monumentAngle) {
   const R = CONFIG.recova;
   for (const rv of lm.recovas || []) {
     // walkable arcade: only the piers block the player; the upper floor blocks the camera
-    world.addPolygon(rv.pts, { y0: R.arcadeHeight, y1: R.upperHeight + R.parapet, solid: false });
+    world.addPolygon(rv.pts, { y0: R.arcadeHeight, y1: R.upperHeight + R.parapet, solid: false, carSolid: true });
     world.addGround(rv.pts, R.floorY);
   }
   const mon = monumentFootprint(lm.monument.pos, monumentAngle);

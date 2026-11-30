@@ -1,4 +1,4 @@
-// Boot + game loop. State: onFoot (walking player + follow camera) or fly (debug: ?debug&fly).
+// Boot + game loop. State: onFoot (player + follow camera) <-> driving (car + chase camera); fly = debug (?debug&fly).
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { loadCity } from './world/city.js';
@@ -6,6 +6,8 @@ import { Input } from './input/input.js';
 import { FlyCam } from './camera/flycam.js';
 import { FollowCam } from './camera/followcam.js';
 import { Player } from './player/player.js';
+import { Car } from './vehicle/car.js';
+import { ChaseCam } from './camera/chasecam.js';
 import { DebugOverlay } from './ui/debug.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
@@ -35,13 +37,73 @@ scene.add(sun);
 const sky = makeSky();
 scene.add(sky);
 
-const input = new Input(canvas, document.getElementById('touch-buttons'));
+const input = new Input(canvas);
 const debug = new DebugOverlay();
-// state: 'onFoot' (default) or 'fly' (debug only: ?debug&fly)
+const fadeEl = document.getElementById('fade');
+const toastEl = document.getElementById('toast');
+
+// state: 'onFoot' (default) <-> 'driving'; 'fly' is a debug-only free camera (?debug&fly)
 const params = new URLSearchParams(location.search);
-const state = params.has('debug') && params.has('fly') ? 'fly' : 'onFoot';
-document.body.classList.add(state);
-let flycam = null, player = null, followcam = null;
+let state = params.has('debug') && params.has('fly') ? 'fly' : 'onFoot';
+let flycam = null, player = null, followcam = null, car = null, chasecam = null;
+let switching = false;
+
+function setState(next) {
+  document.body.classList.remove('onFoot', 'driving', 'fly');
+  document.body.classList.add(next);
+  state = next;
+}
+setState(state);
+
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => toastEl.classList.remove('show'), CONFIG.ui.toastMs);
+}
+
+// short fade to black; `swap` runs while the screen is dark
+function fade(swap) {
+  switching = true;
+  const half = CONFIG.ui.fadeMs / 2;
+  fadeEl.style.transitionDuration = `${half}ms`;
+  fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    swap();
+    fadeEl.style.opacity = '0';
+    setTimeout(() => { switching = false; }, half);
+  }, half);
+}
+
+function nearCar() {
+  const d = car.doorPosition();
+  return Math.hypot(player.pos.x - d.x, player.pos.z - d.z) <= CONFIG.car.enterDistance;
+}
+
+function enterCar() {
+  fade(() => {
+    player.object.visible = false;
+    chasecam.reset(car, followcam.yaw);
+    setState('driving');
+  });
+}
+
+function exitCar() {
+  if (Math.abs(car.speed) > CONFIG.car.exitMaxSpeed) { toast('Frená para bajar'); return; }
+  const p = car.exitPoint(CONFIG.player.radius);
+  if (!p) { toast('No hay lugar para bajar'); return; }
+  fade(() => {
+    // face away from the car, camera keeps looking the way it was
+    const l = car.left();
+    const side = Math.sign((p.x - car.pos.x) * l.x + (p.z - car.pos.z) * l.z) || 1;
+    player.placeAt(p.x, p.z, Math.atan2(l.x * side, l.z * side));
+    player.object.visible = true;
+    followcam.yaw = chasecam.yaw + chasecam.offsetYaw;
+    camera.fov = CONFIG.render.fov;
+    camera.updateProjectionMatrix();
+    setState('onFoot');
+  });
+}
 
 loadCity()
   .then(({ group, city, world }) => {
@@ -55,6 +117,14 @@ loadCity()
       player = new Player(world, S, facing);
       scene.add(player.object);
       followcam = new FollowCam(camera, world, facing + Math.PI);
+      car = new Car(world, city);
+      scene.add(car.object);
+      chasecam = new ChaseCam(camera, world);
+      if (params.has('debug') && params.has('drive')) { // debug: start in the car
+        player.object.visible = false;
+        chasecam.reset(car);
+        setState('driving');
+      }
     }
     document.getElementById('loading').remove();
   })
@@ -75,11 +145,22 @@ renderer.setAnimationLoop(() => {
   if (flycam) {
     const F = CONFIG.flyCam;
     flycam.update(dt, input.read({ mouse: F.mouseSensitivity, touch: F.touchLookSensitivity }));
-  } else if (player) {
+  } else if (player && state === 'onFoot') {
     const F = CONFIG.followCam;
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
-    player.update(dt, inp, followcam.yaw);
-    player.object.visible = !followcam.update(dt, inp, player.position);
+    player.update(dt, inp, followcam.yaw, car.circles());
+    car.update(dt, null);
+    const near = nearCar();
+    document.body.classList.toggle('near-car', near);
+    if (inp.interact && near && !switching) enterCar();
+    if (!switching) player.object.visible = !followcam.update(dt, inp, player.position);
+  } else if (car && state === 'driving') {
+    const F = CONFIG.chaseCam;
+    const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
+    car.update(dt, switching ? null : inp);
+    if (inp.reset && !switching) car.reset();
+    if (inp.interact && !switching) exitCar();
+    chasecam.update(dt, inp, car);
   }
   sky.position.copy(camera.position);
   renderer.render(scene, camera);

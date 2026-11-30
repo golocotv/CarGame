@@ -1,0 +1,216 @@
+// Arcade car: bicycle model on the XZ plane with lateral grip (handbrake = low rear grip, drifts).
+// Collision: circles along the body against the static world; slide along walls, lose speed on impact.
+// heading h: forward = (sin h, cos h); left = (cos h, -sin h).
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { CarModel } from './carModel.js';
+
+const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
+
+export class Car {
+  constructor(world, city) {
+    this.world = world;
+    this.city = city;
+    this.model = new CarModel();
+    this.object = this.model.group;
+    this.pos = { x: 0, z: 0 };
+    this.heading = 0;
+    this.vel = { x: 0, z: 0 };
+    this.steer = 0;
+    this.speed = 0; // signed, along heading
+    this.y = 0; this.pitch = 0; this.roll = 0;
+    const S = CONFIG.car.spawnNear;
+    this.placeAtStreet(S.x, S.z, true);
+  }
+
+  // ------------------------------------------------------------ geometry
+  fwd(h = this.heading) { return { x: Math.sin(h), z: Math.cos(h) }; }
+  left(h = this.heading) { return { x: Math.cos(h), z: -Math.sin(h) }; }
+
+  circles() {
+    const f = this.fwd(), r = CONFIG.car.collisionRadius;
+    return CONFIG.car.collisionCircles.map((o) => ({ x: this.pos.x + f.x * o, z: this.pos.z + f.z * o, r }));
+  }
+
+  doorPosition() {
+    const D = CONFIG.car.doorOffset, f = this.fwd(), l = this.left();
+    return { x: this.pos.x + l.x * D.x + f.x * D.z, z: this.pos.z + l.z * D.x + f.z * D.z };
+  }
+
+  // where the player gets out: driver (left) side first, then right; null if both are blocked
+  exitPoint(radius) {
+    const C = CONFIG.car, f = this.fwd(), l = this.left();
+    for (const side of [1, -1]) {
+      const p = { x: this.pos.x + l.x * C.exitOffset * side + f.x * C.doorOffset.z, z: this.pos.z + l.z * C.exitOffset * side + f.z * C.doorOffset.z };
+      if (!this.world.blocked(p.x, p.z, radius)) return p;
+    }
+    return null;
+  }
+
+  fits(x, z, h) {
+    const f = this.fwd(h), r = CONFIG.car.collisionRadius;
+    return CONFIG.car.collisionCircles.every((o) => !this.world.blocked(x + f.x * o, z + f.z * o, r, true));
+  }
+
+  // Put the car on the nearest street to (x, z): at the right-hand curb when parking, else on the center line.
+  placeAtStreet(x, z, park) {
+    const near = nearestStreet(this.city, x, z);
+    if (!near) return false;
+    const C = CONFIG.car;
+    for (const shift of [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30]) {
+      for (const flip of [0, Math.PI]) {
+        let h = near.angle + flip;
+        if (!park) { // keep roughly the current direction when resetting
+          const d = Math.atan2(Math.sin(h - this.heading), Math.cos(h - this.heading));
+          if (Math.abs(d) > Math.PI / 2) continue;
+        }
+        const f = this.fwd(h), l = this.left(h);
+        const side = park ? -(near.w / 2 - C.size.width / 2 - 0.25) : 0; // right = -left
+        const px = near.x + f.x * shift + l.x * side, pz = near.z + f.z * shift + l.z * side;
+        if (this.fits(px, pz, h)) {
+          this.pos.x = px; this.pos.z = pz; this.heading = h;
+          this.vel.x = this.vel.z = 0; this.speed = 0; this.steer = 0;
+          this.y = this.world.groundAt(px, pz, CONFIG.ground.layers.road);
+          this.sync(0);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  reset() {
+    this.placeAtStreet(this.pos.x, this.pos.z, false) || this.placeAtStreet(this.pos.x, this.pos.z, true);
+  }
+
+  // ------------------------------------------------------------- physics
+  // ctl: {throttle, brake, steer (-1 left .. 1 right), handbrake} or null when nobody is driving
+  update(dt, ctl) {
+    const C = CONFIG.car;
+    const f0 = this.fwd(), l0 = this.left();
+    let s = this.vel.x * f0.x + this.vel.z * f0.z;
+    const lat = this.vel.x * l0.x + this.vel.z * l0.z;
+
+    // longitudinal
+    const towardZero = (v, amount) => (Math.abs(v) <= amount ? 0 : v - Math.sign(v) * amount);
+    const throttle = ctl?.throttle ?? 0, brake = ctl?.brake ?? 0, hand = ctl?.handbrake ?? false;
+    if (!ctl) s = towardZero(s, C.brake * dt);
+    else if (throttle > 0 && brake === 0) s = s < -0.05 ? Math.min(0, s + C.brake * dt) : Math.min(C.topSpeed, s + C.accel * throttle * dt);
+    else if (brake > 0 && throttle === 0) s = s > 0.05 ? Math.max(0, s - C.brake * dt) : Math.max(-C.reverseTopSpeed, s - C.reverseAccel * brake * dt);
+    else s = towardZero(s, C.coast * dt);
+    if (hand) s = towardZero(s, C.handbrakeDecel * dt);
+
+    // steering with speed-dependent lock and asymmetric response
+    const speedT = Math.min(Math.abs(s) / C.topSpeed, 1);
+    const maxSteer = THREE.MathUtils.degToRad(C.maxSteerDeg) * THREE.MathUtils.lerp(1, C.steerAtTopSpeed, speedT);
+    const target = -(ctl?.steer ?? 0) * maxSteer;
+    const turningIn = Math.abs(target) > Math.abs(this.steer) && Math.sign(target) === Math.sign(this.steer || target);
+    const rate = THREE.MathUtils.degToRad(C.maxSteerDeg) / (turningIn ? C.steerInTime : C.steerOutTime);
+    this.steer += THREE.MathUtils.clamp(target - this.steer, -rate * dt, rate * dt);
+
+    // yaw, then re-split velocity in the new frame and damp the sideways part (grip)
+    this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading };
+    const vx = f0.x * s + l0.x * lat, vz = f0.z * s + l0.z * lat;
+    this.heading += (s * Math.tan(this.steer) / C.wheelbase) * (hand ? C.handbrakeYawBoost : 1) * dt;
+    const f1 = this.fwd(), l1 = this.left();
+    const s1 = vx * f1.x + vz * f1.z;
+    const lat1 = (vx * l1.x + vz * l1.z) * Math.exp(-(hand ? C.handbrakeGrip : C.grip) * dt);
+    this.vel.x = f1.x * s1 + l1.x * lat1;
+    this.vel.z = f1.z * s1 + l1.z * lat1;
+
+    this.moveWithCollision(dt);
+    this.speed = this.vel.x * f1.x + this.vel.z * f1.z;
+    this.sync(dt);
+  }
+
+  moveWithCollision(dt) {
+    const C = CONFIG.car;
+    const dx = this.vel.x * dt, dz = this.vel.z * dt;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (C.collisionRadius * 0.4)));
+    const push = { x: 0, z: 0 };
+    for (let i = 0; i < steps; i++) {
+      const prev = { x: this.pos.x, z: this.pos.z };
+      this.pos.x += dx / steps;
+      this.pos.z += dz / steps;
+      const p = this.resolve();
+      push.x += p.x; push.z += p.z;
+      // wedged into a gap narrower than the car: pushes fight each other. Never allow that:
+      // go back to the last valid spot (and heading, if turning caused it) and stop.
+      if (!this.fitsLoose()) {
+        this.pos.x = prev.x; this.pos.z = prev.z;
+        if (!this.fitsLoose()) { this.pos.x = this.safe.x; this.pos.z = this.safe.z; this.heading = this.safe.h; }
+        this.vel.x = this.vel.z = 0;
+        return;
+      }
+    }
+    const pl = Math.hypot(push.x, push.z);
+    if (pl < 1e-5) return;
+    // hit something: drop the velocity going into it and lose speed (more for a head-on hit)
+    const n = { x: push.x / pl, z: push.z / pl };
+    const vn = this.vel.x * n.x + this.vel.z * n.z;
+    if (vn >= 0) return;
+    const v = Math.hypot(this.vel.x, this.vel.z);
+    const loss = C.impactSpeedLoss * Math.min(1, -vn / (v + 1e-6));
+    this.vel.x = (this.vel.x - n.x * vn) * (1 - loss);
+    this.vel.z = (this.vel.z - n.z * vn) * (1 - loss);
+  }
+
+  // still overlapping after resolve? (small tolerance for numeric residue)
+  fitsLoose() {
+    return this.circles().every((c) => !this.world.blocked(c.x, c.z, c.r * 0.9, true));
+  }
+
+  // push the whole car out of the world; returns the total displacement applied
+  resolve() {
+    const total = { x: 0, z: 0 };
+    for (let it = 0; it < 3; it++) {
+      let moved = false;
+      for (const c of this.circles()) {
+        const q = { x: c.x, z: c.z };
+        this.world.resolve(q, c.r, true);
+        const px = q.x - c.x, pz = q.z - c.z;
+        if (px * px + pz * pz > 1e-10) {
+          this.pos.x += px; this.pos.z += pz;
+          total.x += px; total.z += pz;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return total;
+  }
+
+  // ----------------------------------------------------------- visuals
+  sync(dt) {
+    const C = CONFIG.car, f = this.fwd(), l = this.left();
+    const g = (x, z) => this.world.groundAt(x, z, CONFIG.ground.layers.road);
+    const hb = C.wheelbase / 2, ht = C.track / 2;
+    const yf = g(this.pos.x + f.x * hb, this.pos.z + f.z * hb), yr = g(this.pos.x - f.x * hb, this.pos.z - f.z * hb);
+    const yl = g(this.pos.x + l.x * ht, this.pos.z + l.z * ht), yrt = g(this.pos.x - l.x * ht, this.pos.z - l.z * ht);
+    const k = dt > 0 ? 1 - Math.exp(-C.suspensionRate * dt) : 1;
+    this.y += ((yf + yr) / 2 - this.y) * k;
+    this.pitch += (Math.atan2(yf - yr, C.wheelbase) - this.pitch) * k;
+    this.roll += (Math.atan2(yl - yrt, C.track) - this.roll) * k;
+    this.object.position.set(this.pos.x, this.y, this.pos.z);
+    this.object.rotation.y = this.heading;
+    this.model.pose(dt, this.steer, this.speed, this.pitch, this.roll, 0);
+  }
+}
+
+// Nearest point on a drivable street center line: {x, z, angle (heading along the street), w}
+export function nearestStreet(city, x, z) {
+  let best = null, bd = Infinity;
+  for (const s of city.streets) {
+    if (!ROAD_KINDS.has(s.kind)) continue;
+    for (let i = 0; i < s.pts.length - 1; i++) {
+      const [ax, az] = s.pts[i], [bx, bz] = s.pts[i + 1];
+      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez;
+      if (L2 < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+      const px = ax + ex * t, pz = az + ez * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bd) { bd = d; best = { x: px, z: pz, angle: Math.atan2(ex, ez), w: s.w }; }
+    }
+  }
+  return best;
+}

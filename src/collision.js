@@ -14,16 +14,17 @@ export class CollisionWorld {
     this.bounds = null; // [minX, minZ, maxX, maxZ]
   }
 
-  // y0..y1 is the vertical extent (used by raycast). solid=false: blocks the camera, not the player.
-  addPolygon(pts, { y0 = 0, y1 = Infinity, solid = true } = {}) {
+  // y0..y1 is the vertical extent (used by raycast). solid=false: doesn't block people;
+  // carSolid (defaults to solid) decides whether it blocks vehicles.
+  addPolygon(pts, { y0 = 0, y1 = Infinity, solid = true, carSolid = solid } = {}) {
     if (pts.length < 3) return;
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
-    const shape = { type: 'poly', pts, y0, y1, solid, bb: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], mark: 0 };
+    const shape = { type: 'poly', pts, y0, y1, solid, carSolid, bb: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], mark: 0 };
     this._insert(this.grid, shape);
   }
 
-  addCircle(x, z, r, { y0 = 0, y1 = Infinity, solid = true } = {}) {
-    const shape = { type: 'circle', x, z, r, y0, y1, solid, bb: [x - r, z - r, x + r, z + r], mark: 0 };
+  addCircle(x, z, r, { y0 = 0, y1 = Infinity, solid = true, carSolid = solid } = {}) {
+    const shape = { type: 'circle', x, z, r, y0, y1, solid, carSolid, bb: [x - r, z - r, x + r, z + r], mark: 0 };
     this._insert(this.grid, shape);
   }
 
@@ -67,22 +68,22 @@ export class CollisionWorld {
   }
 
   // Move a circle by (dx, dz) and resolve overlaps. Mutates and returns pos {x, z}.
-  move(pos, dx, dz, r) {
+  move(pos, dx, dz, r, forCar = false) {
     const len = Math.hypot(dx, dz);
     const steps = Math.max(1, Math.ceil(len / (r * 0.5)));
     for (let i = 0; i < steps; i++) {
       pos.x += dx / steps;
       pos.z += dz / steps;
-      this.resolve(pos, r);
+      this.resolve(pos, r, forCar);
     }
     return pos;
   }
 
-  resolve(pos, r) {
+  resolve(pos, r, forCar = false) {
     for (let it = 0; it < this.iterations; it++) {
       let moved = false;
       for (const s of this._query(pos.x - r, pos.z - r, pos.x + r, pos.z + r)) {
-        if (!s.solid) continue;
+        if (!(forCar ? s.carSolid : s.solid)) continue;
         if (s.type === 'circle' ? pushCircle(pos, r, s) : pushPoly(pos, r, s.pts)) moved = true;
       }
       if (!moved) break;
@@ -96,9 +97,9 @@ export class CollisionWorld {
   }
 
   // Does a circle at (x, z) overlap any solid shape?
-  blocked(x, z, r) {
+  blocked(x, z, r, forCar = false) {
     for (const s of this._query(x - r, z - r, x + r, z + r)) {
-      if (!s.solid) continue;
+      if (!(forCar ? s.carSolid : s.solid)) continue;
       if (s.type === 'circle') {
         if (Math.hypot(x - s.x, z - s.z) < s.r + r) return true;
       } else if (pointInPoly(x, z, s.pts) || closestOnPoly(x, z, s.pts).d < r) return true;
@@ -182,7 +183,7 @@ function pushPoly(pos, r, poly) {
   return true;
 }
 
-function pushCircle(pos, r, s) {
+export function pushCircle(pos, r, s) {
   const dx = pos.x - s.x, dz = pos.z - s.z;
   const d = Math.hypot(dx, dz);
   const min = r + s.r;

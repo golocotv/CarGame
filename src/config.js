@@ -244,6 +244,62 @@ export const CONFIG = {
     groundClearance: 0.3,
   },
 
+  car: {
+    spawnNear: { x: 50, z: 0 }, // parked at the nearest curb to this point (plaza east side)
+    color: '#B8312F', // red; style.md also allows white, #2F4A7A, beige
+    size: { length: 4.3, width: 1.75, height: 1.45 },
+    wheelbase: 2.6,
+    track: 1.58, // tires sit flush with the body sides
+    wheelRadius: 0.32,
+    wheelWidth: 0.22,
+    wheelSides: 10,
+    topSpeed: 19.4, // m/s (70 km/h)
+    reverseTopSpeed: 4.2, // m/s (15 km/h)
+    accel: 2.8, // m/s²
+    reverseAccel: 2.0,
+    brake: 8.0,
+    coast: 1.5,
+    handbrakeDecel: 4.0,
+    maxSteerDeg: 32,
+    steerAtTopSpeed: 0.4, // fraction of max steering left at top speed
+    steerInTime: 0.15, // s to full lock
+    steerOutTime: 0.25, // s back to center
+    grip: 12, // lateral velocity damping (1/s): high = little sliding
+    handbrakeGrip: 1.5,
+    handbrakeYawBoost: 1.35,
+    impactSpeedLoss: 0.5, // fraction of speed lost on a wall hit (plus the part going into the wall)
+    collisionCircles: [-1.35, 0, 1.35], // circle centers along the body (m from center)
+    collisionRadius: 0.875,
+    suspensionRate: 10, // how fast body height/pitch follow the ground (1/s)
+    enterDistance: 3.0, // from the driver door
+    exitMaxSpeed: 1.39, // m/s (5 km/h)
+    doorOffset: { x: 0.95, z: 0.25 }, // driver door (left side) in car space; +X = left, +Z = forward
+    exitOffset: 1.5, // how far out from the center line the player appears
+    lightColors: { head: '#FFF6D8', tail: '#C0201A' },
+    trim: '#2B2B2B',
+    shadow: { width: 2.2, length: 4.9, opacity: 0.32 },
+  },
+
+  chaseCam: {
+    distance: 6.5,
+    pivotHeight: 1.2,
+    basePitchDeg: 11.5, // ≈ 2.5 m above the ground at 6.5 m
+    lookAhead: 3,
+    followRate: 5, // yaw smoothing behind the car (1/s)
+    recenterDelay: 1.5, // s without look input before it swings back behind
+    recenterRate: 2,
+    fovMin: 60,
+    fovMax: 70,
+    mouseSensitivity: 0.0022,
+    touchSensitivity: 0.005,
+    minPitchDeg: -5,
+    maxPitchDeg: 50,
+    wallMargin: 0.45,
+    minDistance: 0.3, // never stay inside a wall when the view is blocked at the car's side
+  },
+
+  ui: { fadeMs: 300, toastMs: 1600 },
+
   collision: {
     cellSize: 16,
     iterations: 3,

@@ -48,6 +48,30 @@
       background: rgba(30, 40, 50, 0.35); color: #fff; font-size: 24px; touch-action: none;
     }
     #touch-buttons button.on { background: rgba(30, 40, 50, 0.65); }
+    .btn {
+      border-radius: 32px; border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(30, 40, 50, 0.45);
+      color: #fff; font: 600 18px system-ui, sans-serif; touch-action: none; min-width: 64px; min-height: 64px;
+      padding: 0 18px; -webkit-tap-highlight-color: transparent;
+    }
+    .btn.on { background: rgba(30, 40, 50, 0.75); }
+    #enter { display: none; position: fixed; right: 24px; bottom: 90px; }
+    body.onFoot.near-car #enter { display: block; }
+    #drive-buttons { display: none; }
+    body.driving.touch #drive-buttons, .coarse body.driving #drive-buttons { display: block; }
+    #drive-buttons .btn { position: fixed; }
+    #btn-gas { right: 24px; bottom: 28px; min-width: 110px; min-height: 110px; border-radius: 55px; }
+    #btn-brake { right: 150px; bottom: 28px; min-width: 96px; min-height: 96px; border-radius: 48px; }
+    #btn-exit { right: 24px; top: 20px; }
+    #btn-reset { right: 120px; top: 20px; }
+    #hint-drive { display: none; }
+    body.driving #hint-foot { display: none; }
+    body.driving #hint-drive { display: inline; }
+    #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 150ms linear; z-index: 5; }
+    #toast {
+      position: fixed; left: 50%; top: 30%; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 18px; opacity: 0; transition: opacity 200ms; pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
     #rotate {
       display: none; position: fixed; inset: 0; background: #2E3A44; color: #fff;
       place-items: center; font-size: 22px; text-align: center; z-index: 10;
@@ -61,7 +85,16 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint">Clic para mirar · WASD caminar · Shift correr</div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · E subir al auto</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
+  <button id="enter" class="btn" data-tap="interact">Subir</button>
+  <div id="drive-buttons">
+    <button id="btn-gas" class="btn" data-hold="gas">Acelerar</button>
+    <button id="btn-brake" class="btn" data-hold="brake">Frenar</button>
+    <button id="btn-exit" class="btn" data-tap="interact">Bajar</button>
+    <button id="btn-reset" class="btn" data-tap="reset" aria-label="Reiniciar">↺</button>
+  </div>
+  <div id="fade"></div>
+  <div id="toast"></div>
   <div id="touch-buttons">
     <button data-hold="up" aria-label="Subir">▲</button>
     <button data-hold="down" aria-label="Bajar">▼</button>

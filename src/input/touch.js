@@ -3,12 +3,13 @@
 import { CONFIG } from '../config.js';
 
 export class Touch {
-  constructor(element, buttonsRoot) {
+  constructor(element) {
     this.joyX = 0;
     this.joyY = 0;
     this.lookDX = 0;
     this.lookDY = 0;
     this.held = new Set();
+    this.taps = new Set(); // one-shot buttons (Subir/Bajar, reset)
     this.joyId = null;
     this.lookId = null;
     this.active = false;
@@ -24,7 +25,12 @@ export class Touch {
     element.addEventListener('touchend', (e) => this.end(e), opts);
     element.addEventListener('touchcancel', (e) => this.end(e), opts);
 
-    for (const btn of buttonsRoot.querySelectorAll('[data-hold]')) {
+    for (const btn of document.querySelectorAll('[data-tap]')) {
+      const fire = (e) => { e.preventDefault(); e.stopPropagation(); this.taps.add(btn.dataset.tap); };
+      btn.addEventListener('touchstart', fire, opts);
+      btn.addEventListener('click', fire); // desktop clicks on the same buttons
+    }
+    for (const btn of document.querySelectorAll('[data-hold]')) {
       const name = btn.dataset.hold;
       const on = (e) => { e.preventDefault(); this.held.add(name); btn.classList.add('on'); };
       const off = (e) => { e.preventDefault(); this.held.delete(name); btn.classList.remove('on'); };

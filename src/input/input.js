@@ -3,9 +3,9 @@ import { Keyboard } from './keyboard.js';
 import { Touch } from './touch.js';
 
 export class Input {
-  constructor(canvas, buttonsRoot) {
+  constructor(canvas) {
     this.kb = new Keyboard(canvas);
-    this.touch = new Touch(canvas, buttonsRoot);
+    this.touch = new Touch(canvas);
   }
 
   // forward/right in [-1, 1], up in [-1, 1], look deltas in radians.
@@ -20,12 +20,23 @@ export class Input {
     const [mx, my] = kb.consumeLook();
     const [tx, ty] = t.consumeLook();
     const ms = sens.mouse, ts = sens.touch;
-    return {
+    const taps = t.taps;
+    const res = {
       forward: clamp(forward), right: clamp(right), up,
       fast,
+      // driving: pedals are separate from the joystick; the joystick X axis only steers
+      throttle: kb.is('KeyW', 'ArrowUp') || t.held.has('gas') ? 1 : 0,
+      brake: kb.is('KeyS', 'ArrowDown') || t.held.has('brake') ? 1 : 0,
+      steer: clamp((kb.is('KeyD', 'ArrowRight') ? 1 : 0) - (kb.is('KeyA', 'ArrowLeft') ? 1 : 0) + t.joyX),
+      handbrake: kb.is('Space'),
+      interact: kb.took('KeyE') || taps.has('interact'),
+      reset: kb.took('KeyR') || taps.has('reset'),
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };
+    taps.clear();
+    kb.endFrame();
+    return res;
   }
 }
 
