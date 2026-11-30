@@ -7,7 +7,7 @@ A low-poly 3D copy of central Luján (Plaza Belgrano) that you can walk around a
 
 ## Hard rules
 1. **Work only in the current phase** of `goal.md`. Don't add features from later phases or outside the goal. If something seems needed, ask first.
-2. **No new dependencies without asking.** The only runtime dependency is Three.js.
+2. **No new dependencies without asking.** Runtime dependencies: Three.js, and PeerJS for multiplayer (approved by the owner).
 3. **No build step.** Plain ES modules plus an import map. The game must run from any static file server.
 4. **All tunable numbers live in `src/config.js`** (speeds, camera distances, colors, sizes). Never hard-code them elsewhere.
 5. **Never edit `data/raw/`.** It holds the original OpenStreetMap export.
@@ -15,6 +15,7 @@ A low-poly 3D copy of central Luján (Plaza Belgrano) that you can walk around a
 7. **Performance is a feature.** Check the budget below before adding geometry.
 
 ## Stack
+- PeerJS 1.5.4 at `vendor/peerjs.min.js` (classic script, global `Peer`; MIT, see `vendor/peerjs.LICENSE`). Rooms are peer-to-peer; the free public PeerJS server (0.peerjs.com) only introduces players to each other.
 - Three.js, pinned version, stored as a file at `vendor/three.module.js` (plus the addons in `vendor/addons/` that are used, e.g. `BufferGeometryUtils.js`). No CDN at runtime.
 - Vanilla JavaScript (ES2020). No frameworks, no TypeScript.
 - Python 3 for the offline data conversion script only.
@@ -35,10 +36,11 @@ src/
   vehicle/            car model, arcade driving model
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)
+  net/                multiplayer: net.js (PeerJS rooms, host relays, validates input), remotes.js (other players)
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision
   collision.js        2D (XZ-plane) collision against footprints
-  ui/                 HUD, rotate-phone overlay, debug FPS overlay
+  ui/                 lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
 data/
   raw/lujan.osm       original OSM export (read-only)
   city.json           output of the conversion script; what the game loads

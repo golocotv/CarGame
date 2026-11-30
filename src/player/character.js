@@ -3,11 +3,29 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { GeoBuilder, color } from '../world/builder.js';
+import { resolveLook } from './look.js';
 
 function part(build) {
   const b = new GeoBuilder();
   build(b);
   return b.build();
+}
+
+function hairStyle(b, id, style, hair, accent) {
+  if (style === 'bald') return;
+  if (style === 'cap') { // cap in the shirt color, brim to the front
+    b.box(id, 0, 1.745, -0.005, 0.235, 0.08, 0.245, accent);
+    b.box(id, 0, 1.715, 0.17, 0.2, 0.025, 0.13, accent);
+    b.box(id, 0, 1.64, -0.11, 0.23, 0.12, 0.04, hair);
+    return;
+  }
+  b.box(id, 0, 1.73, -0.015, 0.23, 0.07, 0.24, hair); // top
+  if (style === 'long') {
+    b.box(id, 0, 1.5, -0.12, 0.25, 0.4, 0.06, hair); // down the back to the shoulders
+    for (const x of [-1, 1]) b.box(id, x * 0.115, 1.6, -0.03, 0.035, 0.22, 0.16, hair); // sides
+  } else {
+    b.box(id, 0, 1.65, -0.11, 0.23, 0.18, 0.05, hair); // back
+  }
 }
 
 // tapered 4-sided limb segment from y0 down to y1 (y0 > y1), centered on x/z
@@ -17,12 +35,13 @@ function taper(b, x, z, y0, y1, rTop, rBottom, col) {
 }
 
 export class Character {
-  constructor(seed = 0) {
+  // look: from player/look.js (indices); null = the default look
+  constructor(look = null) {
     const C = CONFIG.player;
-    const K = C.colors;
-    const s = C.height / 1.75; // proportions below are for a 1.75 m person
-    const skin = color(K.skin), hair = color(K.hair), jeans = color(K.jeans), shoes = color(K.shoes);
-    const shirt = color(K.shirts[seed % K.shirts.length]);
+    const L = resolveLook(look);
+    const s = L.height / 1.75; // proportions below are for a 1.75 m person
+    const skin = color(L.skin), hair = color(L.hair), jeans = color(L.pants), shoes = color(L.shoes);
+    const shirt = color(L.shirt);
     const id = new THREE.Matrix4();
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
@@ -36,9 +55,8 @@ export class Character {
       b.box(id, 0, 0.9, 0, 0.36, 0.12, 0.22, jeans); // hips
       b.box(id, 0, 1.52, 0, 0.1, 0.1, 0.1, skin); // neck
       b.box(id, 0, 1.63, 0.01, 0.21, 0.24, 0.22, skin); // head
-      b.box(id, 0, 1.73, -0.015, 0.23, 0.07, 0.24, hair); // hair top
-      b.box(id, 0, 1.65, -0.11, 0.23, 0.18, 0.05, hair); // hair back
       b.box(id, 0, 1.62, 0.125, 0.04, 0.05, 0.03, skin); // nose: shows which way it faces
+      hairStyle(b, id, L.hairStyle, hair, shirt);
     });
     this.rig.add(new THREE.Mesh(body, material));
 

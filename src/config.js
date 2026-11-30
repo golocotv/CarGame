@@ -373,6 +373,38 @@ export const CONFIG = {
     shadowOpacity: 0.28,
   },
 
+  // Lobby: what a player can pick. A look is stored/sent as indices into these lists.
+  avatar: {
+    skins: ['#EBC4A0', '#E0B08A', '#C68B5E', '#A9714A', '#8A5A3B', '#5E3B26'],
+    hairColors: ['#1A1410', '#2B1D14', '#5A3A22', '#B8894E', '#D9C27A', '#8C8C8C', '#B8312F'],
+    hairStyles: ['short', 'long', 'bald', 'cap'],
+    hairStyleNames: ['Corto', 'Largo', 'Rapado', 'Gorra'],
+    shirts: ['#B8312F', '#2F4A7A', '#3F5B45', '#D9A55B', '#EDE6D6', '#8E6CC4', '#C77D2A', '#6B8FB3', '#2B2B2B', '#E07A9A'],
+    pants: ['#3A4E6E', '#2B2B2B', '#5A4632', '#8A8F94', '#C9B58E', '#3F5B45'],
+    shoes: ['#2A2522', '#EDE6D6', '#7A2E2A', '#2F4A7A'],
+    heights: [1.62, 1.75, 1.88],
+    heightNames: ['Bajo', 'Medio', 'Alto'],
+    carColors: ['#B8312F', '#EDE6D6', '#2F4A7A', '#D9C9A3', '#3F5B45', '#2B2B2B', '#D9A55B', '#6B8FB3'],
+    default: { skin: 2, hairColor: 1, hairStyle: 0, shirt: 0, pants: 0, shoes: 0, height: 1, car: 0 },
+    nameMax: 16,
+    storageKey: 'lujan.player',
+  },
+
+  // Multiplayer (peer-to-peer through PeerJS; the room host relays everything)
+  net: {
+    maxPlayers: 8,
+    sendHz: 15, // state updates per second
+    interpDelay: 0.15, // s: remote players are shown this far in the past, interpolated
+    roomPrefix: 'lujan-plaza-belgrano-',
+    codeLetters: 'ABCDEFGHJKLMNPQRSTUVWXYZ', // no I/O (look like 1/0)
+    codeLength: 5,
+    connectTimeoutMs: 12000,
+    timeoutS: 15, // s without hearing from a player (or the host) before they're dropped
+    playerSpacing: 1.5, // m between spawn points
+    carSpacing: 8, // m between players' parked cars along the street
+    labelHeight: 2.15, // m above the ground (on foot)
+  },
+
   ui: { fadeMs: 300, toastMs: 1600 },
 
   collision: {

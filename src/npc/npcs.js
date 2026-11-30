@@ -72,6 +72,7 @@ export class Npcs {
       const p = ctx.player;
       playerObs.push({ x: p.pos.x, z: p.pos.z, r: CONFIG.player.radius, owner: p, type: 'player', speed: Math.hypot(p.vel.x, p.vel.z) });
     }
+    if (ctx.others) playerObs.push(...ctx.others); // other human players (multiplayer)
     obs.push(...playerObs);
 
     // vehicles

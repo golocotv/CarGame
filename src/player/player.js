@@ -5,9 +5,9 @@ import { Character } from './character.js';
 import { pushCircle } from '../collision.js';
 
 export class Player {
-  constructor(world, spawn, facing) {
+  constructor(world, spawn, facing, look = null) {
     this.world = world;
-    this.character = new Character();
+    this.character = new Character(look);
     this.object = this.character.group;
     this.pos = { x: spawn.x, z: spawn.z };
     world.resolve(this.pos, CONFIG.player.radius);

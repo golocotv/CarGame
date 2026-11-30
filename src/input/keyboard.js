@@ -8,6 +8,7 @@ export class Keyboard {
     this.element = element;
 
     addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return; // typing a name or a room code
       this.down.add(e.code);
       if (!e.repeat) this.pressed.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();

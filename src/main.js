@@ -10,6 +10,9 @@ import { Car } from './vehicle/car.js';
 import { ChaseCam } from './camera/chasecam.js';
 import { DebugOverlay } from './ui/debug.js';
 import { Npcs } from './npc/npcs.js';
+import { Lobby, loadSaved } from './ui/lobby.js';
+import { Remotes } from './net/remotes.js';
+import { resolveLook } from './player/look.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 const R = CONFIG.render;
@@ -106,38 +109,102 @@ function exitCar() {
   });
 }
 
-loadCity()
-  .then(({ group, city, world }) => {
-    scene.add(group);
-    if (state === 'fly') {
-      flycam = new FlyCam(camera, city.meta.box);
-      if (!params.has('nonpc')) { npcs = new Npcs(city, world); scene.add(npcs.group); }
-    } else {
-      const S = CONFIG.player.spawn;
-      const target = city.landmarks.basilica?.center || [0, 1];
-      const facing = Math.atan2(target[0] - S.x, target[1] - S.z);
-      player = new Player(world, S, facing);
-      scene.add(player.object);
-      followcam = new FollowCam(camera, world, facing + Math.PI);
-      car = new Car(world, city);
-      scene.add(car.object);
-      chasecam = new ChaseCam(camera, world);
-      if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
-        npcs = new Npcs(city, world);
-        scene.add(npcs.group);
-      }
-      if (params.has('debug') && params.has('drive')) { // debug: start in the car
-        player.object.visible = false;
-        chasecam.reset(car);
-        setState('driving');
-      }
+// ---------------------------------------------------------------- boot: lobby (city loads meanwhile), then the game
+let net = null, remotes = null, sendTimer = 0;
+const roomEl = document.getElementById('room');
+
+async function boot() {
+  const cityLoad = loadCity();
+  // debug shortcuts skip the lobby and use the saved look
+  const skipLobby = params.has('debug') && (params.has('fly') || params.has('drive') || params.has('nolobby'));
+  const choice = skipLobby ? { ...loadSaved(), net: null } : await new Lobby().show();
+  const { group, city, world } = await cityLoad;
+  scene.add(group);
+  if (state === 'fly') {
+    flycam = new FlyCam(camera, city.meta.box);
+    if (!params.has('nonpc')) { npcs = new Npcs(city, world); scene.add(npcs.group); }
+  } else {
+    net = choice.net;
+    const slot = net ? net.you : 0;
+    const S0 = CONFIG.player.spawn, sp = CONFIG.net.playerSpacing;
+    const S = { x: S0.x + (slot % 4) * sp, z: S0.z + Math.floor(slot / 4) * sp };
+    const target = city.landmarks.basilica?.center || [0, 1];
+    const facing = Math.atan2(target[0] - S.x, target[1] - S.z);
+    player = new Player(world, S, facing, choice.look);
+    scene.add(player.object);
+    followcam = new FollowCam(camera, world, facing + Math.PI);
+    car = new Car(world, city, { paint: resolveLook(choice.look).car, slot });
+    scene.add(car.object);
+    chasecam = new ChaseCam(camera, world);
+    if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
+      npcs = new Npcs(city, world);
+      scene.add(npcs.group);
     }
-    document.getElementById('loading').remove();
-  })
-  .catch((err) => {
-    document.getElementById('loading').textContent = `Error: ${err.message}`;
-    console.error(err);
+    if (net) startMultiplayer();
+    if (params.has('debug') && params.has('drive')) { // debug: start in the car
+      player.object.visible = false;
+      chasecam.reset(car);
+      setState('driving');
+    }
+  }
+  document.getElementById('loading').remove();
+}
+
+boot().catch((err) => {
+  document.getElementById('loading').textContent = `Error: ${err.message}`;
+  console.error(err);
+});
+
+function startMultiplayer() {
+  remotes = new Remotes(scene);
+  for (const p of net.players.values()) remotes.add(p);
+  net.on('join', (p) => { remotes.add(p); toast(`${p.name} se unió`); updateRoom(); })
+    .on('leave', (p) => { remotes.remove(p.id); toast(`${p.name} se fue`); updateRoom(); })
+    .on('state', (id, d) => remotes.push(id, d))
+    .on('closed', () => {
+      if (!net) return;
+      toast('La sala se cerró');
+      remotes.clear();
+      net.close();
+      net = null;
+      document.body.classList.remove('multi');
+    });
+  document.body.classList.add('multi');
+  updateRoom();
+  // tap the badge: share the room link
+  roomEl.addEventListener('click', async () => {
+    if (!net) return;
+    const url = `${location.origin}${location.pathname}?sala=${net.code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Luján', text: `Sumate a mi sala: ${net.code}`, url });
+      else { await navigator.clipboard.writeText(url); toast('Link copiado'); }
+    } catch { /* share sheet closed */ }
   });
+  addEventListener('pagehide', () => net?.close());
+}
+
+if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes }; // console inspection
+
+function updateRoom() {
+  if (!net) return;
+  const n = net.count;
+  roomEl.textContent = `Sala ${net.code} · ${n} ${n === 1 ? 'jugador' : 'jugadores'}${navigator.share || navigator.clipboard ? ' · compartir' : ''}`;
+}
+
+// our state for the others, CONFIG.net.sendHz times a second
+function sendState(dt) {
+  if (!net) return;
+  sendTimer += dt;
+  if (sendTimer < 1 / CONFIG.net.sendHz) return;
+  sendTimer = 0;
+  const r = (v) => Math.round(v * 100) / 100;
+  const p = player, c = car;
+  net.sendState([
+    state === 'driving' ? 1 : 0,
+    r(p.pos.x), r(p.y), r(p.pos.z), r(p.heading), r(Math.hypot(p.vel.x, p.vel.z)),
+    r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
+  ]);
+}
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -155,9 +222,11 @@ renderer.setAnimationLoop(() => {
   } else if (player && state === 'onFoot') {
     const F = CONFIG.followCam;
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
-    npcs?.update(dt, { focus: player.pos, camera, car, player });
+    remotes?.update(dt);
+    const humans = remotes ? remotes.circles() : [];
+    npcs?.update(dt, { focus: player.pos, camera, car, player, others: humans });
     const others = npcs ? npcs.circlesNear(player.pos.x, player.pos.z, 6) : [];
-    player.update(dt, inp, followcam.yaw, [...car.circles(), ...others]);
+    player.update(dt, inp, followcam.yaw, [...car.circles(), ...others, ...humans]);
     car.update(dt, null);
     const near = nearCar();
     document.body.classList.toggle('near-car', near);
@@ -166,12 +235,15 @@ renderer.setAnimationLoop(() => {
   } else if (car && state === 'driving') {
     const F = CONFIG.chaseCam;
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
-    npcs?.update(dt, { focus: car.pos, camera, car, player: null });
-    car.update(dt, switching ? null : inp, npcs ? npcs.circlesNear(car.pos.x, car.pos.z, 8, false) : []);
+    remotes?.update(dt);
+    const humans = remotes ? remotes.circles() : [];
+    npcs?.update(dt, { focus: car.pos, camera, car, player: null, others: humans });
+    car.update(dt, switching ? null : inp, [...(npcs ? npcs.circlesNear(car.pos.x, car.pos.z, 8, false) : []), ...humans]);
     if (inp.reset && !switching) car.reset();
     if (inp.interact && !switching) exitCar();
     chasecam.update(dt, inp, car);
   }
+  if (player) sendState(dt);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);

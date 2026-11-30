@@ -23,11 +23,11 @@ export function frustum(b, y0, y1, bottom, top, col) {
 }
 
 export class CarModel {
-  constructor() {
+  constructor(paint = CONFIG.car.color) {
     const C = CONFIG.car;
     const P = CONFIG.palette;
     const { length: L, width: W, height: H } = C.size;
-    const body = color(C.color), glass = color(P.glass), trim = color(C.trim);
+    const body = color(paint), glass = color(P.glass), trim = color(C.trim);
     const id = new THREE.Matrix4();
     const hw = W / 2, hl = L / 2;
     const yb0 = 0.3, yb1 = 0.88; // lower body (sills to belt line)

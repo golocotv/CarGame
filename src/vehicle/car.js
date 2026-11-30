@@ -9,10 +9,11 @@ import { pushCircle } from '../collision.js';
 const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
 
 export class Car {
-  constructor(world, city) {
+  // paint: body color; slot: player number, so each player's car is parked in its own spot
+  constructor(world, city, { paint, slot = 0 } = {}) {
     this.world = world;
     this.city = city;
-    this.model = new CarModel();
+    this.model = new CarModel(paint);
     this.object = this.model.group;
     this.pos = { x: 0, z: 0 };
     this.heading = 0;
@@ -21,7 +22,7 @@ export class Car {
     this.speed = 0; // signed, along heading
     this.y = 0; this.pitch = 0; this.roll = 0;
     const S = CONFIG.car.spawnNear;
-    this.placeAtStreet(S.x, S.z, true);
+    this.placeAtStreet(S.x, S.z, true, slot * CONFIG.net.carSpacing);
   }
 
   // ------------------------------------------------------------ geometry
@@ -54,11 +55,12 @@ export class Car {
   }
 
   // Put the car on the nearest street to (x, z): at the right-hand curb when parking, else on the center line.
-  placeAtStreet(x, z, park) {
+  placeAtStreet(x, z, park, base = 0) {
     const near = nearestStreet(this.city, x, z);
     if (!near) return false;
     const C = CONFIG.car;
-    for (const shift of [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30]) {
+    for (const step of [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30]) {
+      const shift = base + step;
       for (const flip of [0, Math.PI]) {
         let h = near.angle + flip;
         if (!park) { // keep roughly the current direction when resetting
