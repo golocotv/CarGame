@@ -49,3 +49,16 @@ export function buildMonument(pos, facingDeg) {
 }
 
 const UNIT = new THREE.BoxGeometry(1, 1, 1);
+
+// Plinth outline in world XZ plus total height, for collision.
+export function monumentFootprint(pos, facingDeg) {
+  const M = CONFIG.monument;
+  const F = frameMatrix(pos[0], pos[1], facingDeg);
+  const [hx, hz] = [M.plinth[0] / 2, M.plinth[2] / 2];
+  const pts = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([x, z]) => {
+    const v = new THREE.Vector3(x, 0, z).applyMatrix4(F);
+    return [v.x, v.z];
+  });
+  const height = M.plinth[1] + M.base[1] + M.pedestal[1] + M.corniche[1] + 3 * M.horseScale;
+  return { pts, height };
+}

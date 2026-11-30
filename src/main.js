@@ -1,9 +1,11 @@
-// Boot + game loop. Phase 1: the city and a free-fly camera.
+// Boot + game loop. State: onFoot (walking player + follow camera) or fly (debug: ?debug&fly).
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { loadCity } from './world/city.js';
 import { Input } from './input/input.js';
 import { FlyCam } from './camera/flycam.js';
+import { FollowCam } from './camera/followcam.js';
+import { Player } from './player/player.js';
 import { DebugOverlay } from './ui/debug.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
@@ -35,12 +37,25 @@ scene.add(sky);
 
 const input = new Input(canvas, document.getElementById('touch-buttons'));
 const debug = new DebugOverlay();
-let flycam = null;
+// state: 'onFoot' (default) or 'fly' (debug only: ?debug&fly)
+const params = new URLSearchParams(location.search);
+const state = params.has('debug') && params.has('fly') ? 'fly' : 'onFoot';
+document.body.classList.add(state);
+let flycam = null, player = null, followcam = null;
 
 loadCity()
-  .then(({ group, city }) => {
+  .then(({ group, city, world }) => {
     scene.add(group);
-    flycam = new FlyCam(camera, city.meta.box);
+    if (state === 'fly') {
+      flycam = new FlyCam(camera, city.meta.box);
+    } else {
+      const S = CONFIG.player.spawn;
+      const target = city.landmarks.basilica?.center || [0, 1];
+      const facing = Math.atan2(target[0] - S.x, target[1] - S.z);
+      player = new Player(world, S, facing);
+      scene.add(player.object);
+      followcam = new FollowCam(camera, world, facing + Math.PI);
+    }
     document.getElementById('loading').remove();
   })
   .catch((err) => {
@@ -57,7 +72,15 @@ addEventListener('resize', () => {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
-  if (flycam) flycam.update(dt, input.read());
+  if (flycam) {
+    const F = CONFIG.flyCam;
+    flycam.update(dt, input.read({ mouse: F.mouseSensitivity, touch: F.touchLookSensitivity }));
+  } else if (player) {
+    const F = CONFIG.followCam;
+    const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
+    player.update(dt, inp, followcam.yaw);
+    player.object.visible = !followcam.update(dt, inp, player.position);
+  }
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);

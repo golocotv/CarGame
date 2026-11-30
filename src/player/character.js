@@ -1,0 +1,103 @@
+// Low-poly person (~250 triangles): one mesh for body+head, one per limb (pivoting at shoulder/hip).
+// Faces +Z in local space. Walk/run swing animation driven by distance travelled.
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { GeoBuilder, color } from '../world/builder.js';
+
+function part(build) {
+  const b = new GeoBuilder();
+  build(b);
+  return b.build();
+}
+
+// tapered 4-sided limb segment from y0 down to y1 (y0 > y1), centered on x/z
+function taper(b, x, z, y0, y1, rTop, rBottom, col) {
+  const g = new THREE.CylinderGeometry(rTop, rBottom, y0 - y1, 4).rotateY(Math.PI / 4);
+  b.geometry(g, new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z), col);
+}
+
+export class Character {
+  constructor(seed = 0) {
+    const C = CONFIG.player;
+    const K = C.colors;
+    const s = C.height / 1.75; // proportions below are for a 1.75 m person
+    const skin = color(K.skin), hair = color(K.hair), jeans = color(K.jeans), shoes = color(K.shoes);
+    const shirt = color(K.shirts[seed % K.shirts.length]);
+    const id = new THREE.Matrix4();
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+    this.group = new THREE.Group();
+    this.group.name = 'player';
+    this.rig = new THREE.Group(); // bobs and leans
+    this.group.add(this.rig);
+
+    const body = part((b) => {
+      taper(b, 0, 0, 1.47, 0.92, 0.27, 0.22, shirt); // torso
+      b.box(id, 0, 0.9, 0, 0.36, 0.12, 0.22, jeans); // hips
+      b.box(id, 0, 1.52, 0, 0.1, 0.1, 0.1, skin); // neck
+      b.box(id, 0, 1.63, 0.01, 0.21, 0.24, 0.22, skin); // head
+      b.box(id, 0, 1.73, -0.015, 0.23, 0.07, 0.24, hair); // hair top
+      b.box(id, 0, 1.65, -0.11, 0.23, 0.18, 0.05, hair); // hair back
+      b.box(id, 0, 1.62, 0.125, 0.04, 0.05, 0.03, skin); // nose: shows which way it faces
+    });
+    this.rig.add(new THREE.Mesh(body, material));
+
+    const arm = part((b) => {
+      taper(b, 0, 0, 0, -0.3, 0.07, 0.06, shirt); // sleeve
+      taper(b, 0, 0, -0.3, -0.58, 0.05, 0.045, skin); // forearm
+      b.box(id, 0, -0.63, 0, 0.07, 0.1, 0.08, skin); // hand
+    });
+    const leg = part((b) => {
+      taper(b, 0, 0, 0, -0.82, 0.09, 0.065, jeans);
+      b.box(id, 0, -0.85, 0.04, 0.11, 0.07, 0.25, shoes);
+    });
+
+    this.limbs = {};
+    for (const [name, geo, x, y] of [
+      ['armL', arm, -0.24, 1.42], ['armR', arm, 0.24, 1.42],
+      ['legL', leg, -0.1, 0.89], ['legR', leg, 0.1, 0.89],
+    ]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, y, 0);
+      pivot.add(new THREE.Mesh(geo, material));
+      this.rig.add(pivot);
+      this.limbs[name] = pivot;
+    }
+    this.rig.scale.setScalar(s);
+
+    // fake contact shadow
+    const S = C.shadow;
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(S.radius, 12).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: S.opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -20 }),
+    );
+    shadow.position.y = 0.01;
+    this.group.add(shadow);
+
+    this.phase = 0;
+    this.amount = 0; // 0 idle .. 1 full swing
+  }
+
+  // speed: current ground speed (m/s); dist: meters moved this frame
+  animate(dt, speed, dist) {
+    const C = CONFIG.player;
+    const runT = THREE.MathUtils.clamp((speed - C.walkSpeed) / (C.runSpeed - C.walkSpeed), 0, 1);
+    const target = speed > 0.05 ? 1 : 0;
+    this.amount += (target - this.amount) * Math.min(1, dt * 8);
+    // a full leg cycle every stride (runs take longer strides)
+    const stride = C.strideLength * (1 + runT * 0.6);
+    this.phase += (dist / stride) * Math.PI * 2;
+
+    const swing = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(C.walkSwingDeg, C.runSwingDeg, runT)) * this.amount;
+    const sw = Math.sin(this.phase) * swing;
+    this.limbs.legL.rotation.x = sw;
+    this.limbs.legR.rotation.x = -sw;
+    this.limbs.armL.rotation.x = -sw * 0.8;
+    this.limbs.armR.rotation.x = sw * 0.8;
+    // elbows out a bit when running
+    this.limbs.armL.rotation.z = -0.05 - runT * 0.1;
+    this.limbs.armR.rotation.z = 0.05 + runT * 0.1;
+    this.rig.position.y = Math.abs(Math.cos(this.phase)) * C.bob * (1 + runT) * this.amount;
+    this.rig.rotation.x = THREE.MathUtils.degToRad(C.runLeanDeg) * runT * this.amount;
+  }
+}

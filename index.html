@@ -42,7 +42,7 @@
       background: rgba(255, 255, 255, 0.7);
     }
     #touch-buttons { display: none; position: fixed; right: 16px; bottom: 40px; gap: 12px; flex-direction: column; }
-    body.touch #touch-buttons, .coarse #touch-buttons { display: flex; }
+    body.fly.touch #touch-buttons, .coarse body.fly #touch-buttons { display: flex; }
     #touch-buttons button {
       width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.7);
       background: rgba(30, 40, 50, 0.35); color: #fff; font-size: 24px; touch-action: none;
@@ -61,7 +61,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint">Clic para mirar · WASD mover · Espacio/Q subir/bajar · Shift rápido</div>
+  <div id="hint">Clic para mirar · WASD caminar · Shift correr</div>
   <div id="touch-buttons">
     <button data-hold="up" aria-label="Subir">▲</button>
     <button data-hold="down" aria-label="Bajar">▼</button>

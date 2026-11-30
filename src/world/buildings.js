@@ -282,6 +282,12 @@ function dressFacade(f, pl, isMain) {
   }
 }
 
+// Top of a building's walls (for collision / camera), matching what makeBuilding draws.
+export function buildingTop(b) {
+  const pl = plan(b);
+  return pl.kind === 'emptyLot' ? B().fenceHeight : pl.H + pl.parapet;
+}
+
 // ------------------------------------------------------------------ build
 function makeBuilding(builder, b) {
   const pl = plan(b);

@@ -1,5 +1,4 @@
-// Merges keyboard/mouse and touch into one per-frame state for the free-fly camera.
-import { CONFIG } from '../config.js';
+// Merges keyboard/mouse and touch into one per-frame input state.
 import { Keyboard } from './keyboard.js';
 import { Touch } from './touch.js';
 
@@ -9,8 +8,9 @@ export class Input {
     this.touch = new Touch(canvas, buttonsRoot);
   }
 
-  // forward/right in [-1, 1], up in [-1, 1], look deltas in radians
-  read() {
+  // forward/right in [-1, 1], up in [-1, 1], look deltas in radians.
+  // sens = { mouse, touch }: radians per pixel for the active camera.
+  read(sens) {
     const kb = this.kb, t = this.touch;
     const forward = (kb.is('KeyW', 'ArrowUp') ? 1 : 0) - (kb.is('KeyS', 'ArrowDown') ? 1 : 0) - t.joyY;
     const right = (kb.is('KeyD', 'ArrowRight') ? 1 : 0) - (kb.is('KeyA', 'ArrowLeft') ? 1 : 0) + t.joyX;
@@ -19,7 +19,7 @@ export class Input {
 
     const [mx, my] = kb.consumeLook();
     const [tx, ty] = t.consumeLook();
-    const ms = CONFIG.flyCam.mouseSensitivity, ts = CONFIG.flyCam.touchLookSensitivity;
+    const ms = sens.mouse, ts = sens.touch;
     return {
       forward: clamp(forward), right: clamp(right), up,
       fast,

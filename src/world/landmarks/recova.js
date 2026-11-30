@@ -32,6 +32,8 @@ export function buildRecovas(recovas) {
   const wall = color(P.calBlanco), trim = color(P.trim), shutter = color(P.shutterGreen);
   const floor = color(P.sidewalk);
   const b = new GeoBuilder({ baseShade: true });
+  const piers = [];
+  const v = new THREE.Vector3();
 
   for (const rv of recovas) {
     const pts = rv.pts;
@@ -51,6 +53,10 @@ export function buildRecovas(recovas) {
       const F = frameMatrix(x0, z0, angle);
 
       const { shape, n, bay } = arcadeShape(len, R);
+      for (let k = 0; k <= n; k++) {
+        v.set(k * bay, 0, 0).applyMatrix4(F);
+        piers.push([v.x, v.z]);
+      }
       const geo = new THREE.ExtrudeGeometry(shape, { depth: R.wallThickness, bevelEnabled: false, curveSegments: R.curveSegments });
       // shape X -> along edge, shape Y -> up, extrusion centered on the edge line
       b.geometry(geo, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -R.wallThickness / 2)), wall);
@@ -69,5 +75,5 @@ export function buildRecovas(recovas) {
 
   const mesh = b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   mesh.name = 'recovas';
-  return mesh;
+  return { mesh, piers };
 }

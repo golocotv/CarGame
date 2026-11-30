@@ -47,6 +47,7 @@ export function buildProps(city) {
   const C = CONFIG.props;
   const group = new THREE.Group();
   group.name = 'props';
+  const colliders = { trees: [], lamps: [] };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const m = new THREE.Matrix4();
 
@@ -54,6 +55,7 @@ export function buildProps(city) {
     const spots = perimeterPoints(city.plaza.pts, C.lampSpacing, C.lampInset);
     const lamps = new THREE.InstancedMesh(lampGeometry(), material, spots.length);
     spots.forEach(([x, z], i) => lamps.setMatrixAt(i, m.makeTranslation(x, 0, z)));
+    colliders.lamps.push(...spots);
     lamps.computeBoundingSphere();
     group.add(lamps);
   }
@@ -98,6 +100,7 @@ export function buildProps(city) {
       }
     }
   }
+  colliders.trees.push(...street.map(([x, z]) => [x, z]), ...trees.map(([x, z]) => [x, z]));
   if (street.length) {
     const mesh = new THREE.InstancedMesh(treeGeometry(), material, street.length);
     const [r0, r1] = T.radius, [h0, h1] = T.height;
@@ -121,5 +124,5 @@ export function buildProps(city) {
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
-  return group;
+  return { group, colliders };
 }

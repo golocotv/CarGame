@@ -7,7 +7,7 @@ export const CONFIG = {
     maxPixelRatioDesktop: 2,
     maxPixelRatioPhone: 1.5,
     fov: 60,
-    near: 0.5,
+    near: 0.3,
     far: 2600,
     antialias: true,
   },
@@ -203,6 +203,54 @@ export const CONFIG = {
     treeHeight: [6, 9],
     treeMaxCount: 400,
     treeAreaRadius: 450, // only plant trees in grass areas this close to origin
+  },
+
+  player: {
+    spawn: { x: 25, z: -25 }, // in the plaza; starts facing the Basílica
+    height: 1.75,
+    radius: 0.3, // collision circle
+    walkSpeed: 1.6,
+    runSpeed: 4.5,
+    accel: 10, // velocity smoothing (1/s)
+    turnRate: 10, // heading smoothing (1/s)
+    stepRate: 14, // how fast y follows curbs (1/s)
+    strideLength: 1.4, // meters per full leg cycle at walk
+    walkSwingDeg: 28,
+    runSwingDeg: 55,
+    bob: 0.04,
+    runLeanDeg: 8,
+    colors: {
+      skin: '#C68B5E',
+      hair: '#2B1D14',
+      shirts: ['#B8312F', '#2F4A7A', '#3F5B45', '#D9A55B', '#EDE6D6'],
+      jeans: '#3A4E6E',
+      shoes: '#2A2522',
+    },
+    shadow: { radius: 0.45, opacity: 0.3 },
+  },
+
+  followCam: {
+    distance: 4,
+    pivotHeight: 1.55, // orbit around this point above the feet
+    startPitchDeg: 8, // ≈ 2 m above the ground at 4 m distance
+    minPitchDeg: -10,
+    maxPitchDeg: 60,
+    mouseSensitivity: 0.0022,
+    touchSensitivity: 0.005,
+    wallMargin: 0.45, // keep the camera this far in front of a wall (> near plane)
+    minDistance: 0.05, // may come right up to the head when backed against a wall
+    hidePlayerBelow: 0.7, // hide the character when the camera is this close (avoid seeing inside it)
+    returnRate: 3, // how fast it moves back out after a pull-in (1/s)
+    groundClearance: 0.3,
+  },
+
+  collision: {
+    cellSize: 16,
+    iterations: 3,
+    treeRadius: 0.35,
+    lampRadius: 0.2,
+    pierRadius: 0.45,
+    edgeMargin: 5, // invisible wall this far inside the data box
   },
 
   flyCam: {
