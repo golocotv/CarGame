@@ -10,9 +10,13 @@ This script is the only place where the projection happens.
 import json
 import math
 import os
+import random
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blocks as B  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data", "raw", "lujan.osm")
@@ -30,6 +34,35 @@ FLOOR_H = 3.5
 ORIGIN_NAME = "Monumento a Belgrano"
 RECOVA_MIN_AREA = 100  # m2; smaller covered arcades are porches
 PRECISION = 1  # decimals in output (0.1 m)
+
+TOWN_RADIUS = 500  # m from the monument: blocks, lots and buildings; beyond is open fields
+BLOCK_KINDS = {"primary", "secondary", "tertiary", "residential", "living_street", "unclassified"}
+OCHAVA = 4.0  # corner chamfer on the property line
+CURB_CHAMFER = 7.0  # corner chamfer on the curb line
+MAX_BLOCK_AREA = 120000  # m2; bigger faces are not town blocks
+LOT = dict(front_min=8, front_max=12, depth_min=25, depth_max=40, min_front=5, max_depth_frac=0.48)
+# OSM tags whose areas must stay free of generated lots
+OBSTACLE_TAGS = {
+    "amenity": {"school", "college", "kindergarten", "place_of_worship", "hospital", "parking", "fuel"},
+    "leisure": None, "landuse": {"religious", "cemetery", "grass"}, "highway": {"pedestrian"},
+}
+# building use from POI tags, highest priority first
+USE_RULES = [
+    ("bank", "amenity", {"bank"}),
+    ("police", "amenity", {"police"}),
+    ("post", "amenity", {"post_office"}),
+    ("school", "amenity", {"school", "college", "kindergarten"}),
+    ("museum", "tourism", {"museum", "gallery"}),
+    ("cafe", "amenity", {"cafe", "ice_cream", "bar", "pub"}),
+    ("hotel", "tourism", {"hotel", "hostel", "guest_house"}),
+    ("food", "amenity", {"restaurant", "fast_food"}),
+    ("shop", "shop", None),
+    ("shop", "office", None),
+    ("shop", "amenity", {"pharmacy", "payment_centre", "doctors", "dentist"}),
+]
+USE_PRIORITY = {u: i for i, (u, _, _) in reversed(list(enumerate(USE_RULES)))}
+PLAZA_CIVIC = ["bank", "post", "police"]  # make sure these face the plaza
+PLAZA_FACING_DIST = 45  # m from the plaza edge
 
 
 # ----------------------------------------------------------------- parsing
@@ -354,7 +387,7 @@ def convert(report=False):
                 paths.append(p)
 
     # ---- areas: plaza, pedestrian areas, parks/grass, fountains
-    plaza, areas = None, []
+    plaza, areas, obstacles = None, [], []
     for wid, (t, ids) in ways.items():
         if len(ids) < 4 or ids[0] != ids[-1]:
             continue
@@ -367,6 +400,10 @@ def convert(report=False):
             kind = "grass"
         elif t.get("amenity") == "fountain":
             kind = "fountain"
+        elif t.get("amenity") in ("fuel", "parking"):
+            kind = t["amenity"]
+        if any(k in t and (v is None or t[k] in v) for k, v in OBSTACLE_TAGS.items()) or kind == "plaza":
+            obstacles.append(ring(way_pts(ids)))
         if not kind:
             continue
         pts = clip_poly(ring(way_pts(ids)), box)
@@ -379,6 +416,18 @@ def convert(report=False):
             plaza = a
         else:
             areas.append(a)
+
+    # ---- town: blocks from the street graph, lots in the gaps, facades and uses
+    town_buildings = [b for b in buildings if math.hypot(*centroid(b["pts"])) <= TOWN_RADIUS]
+    blocks_out, lots, stats = make_town(ways, nodes, P, town_buildings, basilica, recovas, obstacles, stats_init())
+    all_b = town_buildings + lots
+    index = facade_index(streets, paths, plaza)
+    for b in all_b:
+        f = B.facade_edges([tuple(p) for p in b["pts"]], index)
+        if f:
+            b["f"] = f
+    assign_uses(all_b, ntags, nodes, ways, proj, P, plaza, stats)
+    buildings = all_b
 
     def lm_entry(lm):
         if not lm:
@@ -412,6 +461,7 @@ def convert(report=False):
         "streets": streets,
         "paths": paths,
         "areas": areas,
+        "blocks": blocks_out,
         "buildings": buildings,
     }
 
@@ -420,9 +470,167 @@ def convert(report=False):
 
     if report:
         print_report(city, raw_buildings, replaced, ntags, nodes, proj)
+        print("\nTOWN (r = %d m):" % TOWN_RADIUS)
+        for k, v in stats.items():
+            print(f"  {k}: {v}")
     else:
         print(f"wrote {DST}: {len(streets)} streets, {len(buildings)} buildings, "
               f"{os.path.getsize(DST) // 1024} KB")
+
+
+# -------------------------------------------------------------------- town
+def stats_init():
+    return Counter()
+
+
+def make_town(ways, nodes, P, town_buildings, basilica, recovas, obstacles, stats):
+    edges, use = [], Counter()
+    sel = []
+    for wid, (t, ids) in ways.items():
+        hw = t.get("highway")
+        if t.get("area") == "yes":
+            continue
+        if hw in BLOCK_KINDS:
+            w = ROAD_WIDTH[hw] / 2
+            off = (w, w + SIDEWALK)
+        elif hw == "pedestrian":
+            w = PATH_WIDTH[hw] / 2
+            off = (w, w)
+        else:
+            continue
+        ids = [i for i in ids if i in nodes]
+        if len(ids) < 2:
+            continue
+        sel.append((ids, off))
+        for i in set(ids):
+            use[i] += 1
+        use[ids[0]] += 1
+        use[ids[-1]] += 1
+    for ids, off in sel:
+        start = 0
+        for k in range(1, len(ids)):
+            if use[ids[k]] >= 2 or k == len(ids) - 1:
+                seg = ids[start:k + 1]
+                if not (seg[0] == seg[-1] and len(seg) < 4):
+                    edges.append((seg[0], seg[-1], [P(i) for i in seg], off))
+                start = k
+
+    blocked = [r for r in obstacles if len(r) >= 3]
+    blocked += [b["pts"] for b in town_buildings]
+    if basilica:
+        blocked.append(basilica[2])
+    blocked += recovas
+    blocked = [([tuple(p) for p in r], B.bbox(r)) for r in blocked]
+
+    blocks_out, lots = [], []
+    for idx, (pts, offs) in enumerate(B.faces(edges)):
+        a = B.area(pts)
+        cx = sum(p[0] for p in pts) / len(pts)
+        cz = sum(p[1] for p in pts) / len(pts)
+        if a > MAX_BLOCK_AREA or math.hypot(cx, cz) > TOWN_RADIUS:
+            continue
+        curb = B.inset(pts, [o[0] for o in offs])
+        line, src = B.inset(pts, [o[1] for o in offs], with_index=True)
+        if not curb or not line:
+            stats["faces rejected (inset collapsed)"] += 1
+            continue
+        stats["blocks"] += 1
+        curb_c, _ = B.chamfer(curb, CURB_CHAMFER)
+        line_c, cuts = B.chamfer(line, OCHAVA)
+        road_edge = [offs[k][0] != offs[k][1] for k in src]  # pedestrian edges never get lots
+        if not all(road_edge):  # touches a pedestrian way: paved (plaza-like) instead of backyards
+            blocks_out.append({"curb": rnd(curb_c), "lot": rnd(line_c), "open": 1})
+            stats["paved blocks (touch a pedestrian way)"] += 1
+        else:
+            blocks_out.append({"curb": rnd(curb_c), "lot": rnd(line_c)})
+        if not any(road_edge):
+            continue
+        lb = B.bbox(line)
+        near = [(o, ob) for o, ob in blocked if B.bbox_hit(lb, ob)]
+        rng = random.Random(1000 + idx)
+        for poly in B.generate_lots(line, cuts, near, rng, LOT, road_edge):
+            lots.append({"id": f"g{len(lots)}", "pts": rnd(poly), "gen": 1})
+    stats["generated lots"] = len(lots)
+    stats["OSM buildings kept in town"] = len(town_buildings)
+    return blocks_out, lots, stats
+
+
+def facade_index(streets, paths, plaza):
+    idx = B.SegmentIndex()
+    for s in streets:
+        if s["kind"] in BLOCK_KINDS:
+            reach = s["w"] / 2 + SIDEWALK + 3.0
+            for a, b in zip(s["pts"], s["pts"][1:]):
+                idx.add(tuple(a), tuple(b), reach)
+    for p in paths:
+        if p["kind"] == "pedestrian":
+            for a, b in zip(p["pts"], p["pts"][1:]):
+                idx.add(tuple(a), tuple(b), p["w"] / 2 + 3.0)
+    if plaza:
+        pp = plaza["pts"]
+        for i in range(len(pp)):
+            idx.add(tuple(pp[i - 1]), tuple(pp[i]), 4.0)
+    return idx
+
+
+def assign_uses(all_b, ntags, nodes, ways, proj, P, plaza, stats):
+    grid = {}
+    for b in all_b:
+        bb = B.bbox(b["pts"])
+        b["_bb"] = bb
+        for gx in range(int(bb[0] // 50), int(bb[2] // 50) + 1):
+            for gz in range(int(bb[1] // 50), int(bb[3] // 50) + 1):
+                grid.setdefault((gx, gz), []).append(b)
+
+    def use_of(t):
+        for u, k, vals in USE_RULES:
+            if k in t and (vals is None or t[k] in vals):
+                return u
+        return None
+
+    def put(b, u):
+        if u and ("use" not in b or USE_PRIORITY[u] < USE_PRIORITY[b["use"]]):
+            b["use"] = u
+
+    pois = [(proj(*nodes[n]), use_of(t)) for n, t in ntags.items()]
+    pois += [(centroid([P(i) for i in ids if i in nodes]), use_of(t)) for _, (t, ids) in ways.items()
+             if ids and ids[0] in nodes and "building" not in t]
+    for p, u in pois:
+        if not u or math.hypot(*p) > TOWN_RADIUS + 20:
+            continue
+        cand = grid.get((int(p[0] // 50), int(p[1] // 50)), [])
+        best, bd = None, 12.0
+        for b in cand:
+            pts = b["pts"]
+            if B.point_in_poly(p, pts):
+                best, bd = b, -1
+                break
+            d = min(B.seg_dist(p, tuple(pts[i - 1]), tuple(pts[i])) for i in range(len(pts)))
+            if d < bd:
+                best, bd = b, d
+        if best:
+            put(best, u)
+
+    # civic buildings that a town plaza should have, if OSM didn't place them facing it
+    if plaza:
+        pp = [tuple(p) for p in plaza["pts"]]
+
+        def dist_plaza(b):
+            c = centroid(b["pts"])
+            return min(B.seg_dist(c, pp[i - 1], pp[i]) for i in range(len(pp)))
+        ring_b = [b for b in all_b if "f" in b and dist_plaza(b) < PLAZA_FACING_DIST
+                  and 60 < abs(signed_area(b["pts"])) < 1500 and not B.point_in_poly(centroid(b["pts"]), pp)]
+        for u in PLAZA_CIVIC:
+            if any(b.get("use") == u for b in ring_b):
+                continue
+            free = [b for b in ring_b if b.get("use") not in ("bank", "police", "post", "school", "cafe", "museum")]
+            if free:
+                pick = max(free, key=lambda b: sum(math.dist(b["pts"][i], b["pts"][(i + 1) % len(b["pts"])]) for i in b["f"]))
+                pick["use"] = u
+                stats[f"plaza {u} placed on"] = pick["id"]
+    for b in all_b:
+        b.pop("_bb", None)
+    stats["uses"] = dict(Counter(b.get("use") for b in all_b if b.get("use")))
 
 
 # ------------------------------------------------------------------ report

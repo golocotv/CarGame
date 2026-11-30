@@ -43,8 +43,23 @@ export const CONFIG = {
     // sky
     skyTop: '#9ECBEB',
     skyHorizon: '#E6F2FA',
-    // phase-1 placeholder buildings
-    greyBox: '#B4B2AD',
+    // generic buildings
+    facades: ['#EDE6D6', '#E8D3A9', '#D9A55B', '#B5653A', '#C98F86', '#A9C7D6', '#9CC3B0'],
+    facadeWeights: [3, 3, 2, 1, 1, 1, 1], // whitewash and cream are the most common
+    apartment: ['#EDE6D6', '#D8D6D0', '#C9C7C2'],
+    awnings: ['#7A3B2E', '#3F5B45', '#2F4A7A', '#8A7A5C', '#6B6B6B'],
+    cafeAwning: '#8C2F2A',
+    shopGlass: '#3A4A55',
+    garageDoor: '#8A8C8E',
+    railing: '#2B2B2B',
+    curb: '#9C968A',
+    patio: '#7C8F55',
+    policeBlue: '#2F4A7A',
+    flagCeleste: '#74ACDF',
+    flagWhite: '#F5F5F5',
+    clockFace: '#F5F2EA',
+    fuelCanopy: '#E9E9E6',
+    fuelTrim: '#4A6A8A',
   },
 
   lighting: {
@@ -63,7 +78,8 @@ export const CONFIG = {
   ground: {
     margin: 600, // grass beyond the data box
     // vertical stacking of flat layers (m) + polygonOffset steps to avoid z-fighting
-    layers: { grass: 0.02, sidewalk: 0.04, plaza: 0.06, road: 0.08, path: 0.1 },
+    // y of flat layers (m): roadway, block slab (sidewalk top = curb height), overlays on the slab, paths
+    layers: { road: 0.02, slab: 0.15, overlay: 0.16, path: 0.18 },
     jointSides: 10, // polygon sides used to round road joints
     cobbleRadius: 260, // streets within this distance of the monument are empedrado
   },
@@ -81,6 +97,32 @@ export const CONFIG = {
     defaultMaxHeight: 8.0,
     zeroLevelHeight: 3.0, // building:levels=0 (canopies, sheds)
     chunkSize: 300, // merged-mesh chunk edge (m)
+    // style mix for buildings without a known use (fractions, cumulative order: casa, commercial, apartment, other)
+    mix: { casa: 0.6, commercial: 0.25, apartment: 0.1, other: 0.05 },
+    apartmentMinDist: 220, // keep tall blocks away from the plaza
+    apartmentFloors: [4, 8],
+    casaHeight: [4.3, 4.9], // wall height to roof, parapet goes on top
+    bigFootprint: 900, // m2; OSM footprints larger than this become plain 2-floor blocks
+    bay: 3.3, // facade bay width
+    decalOffset: 0.05, // windows/doors sit this far in front of the wall
+    cornice: { height: 0.35, depth: 0.25 },
+    window: { w: 1.1, h: 2.1, sill: 0.9 },
+    shutterW: 0.55,
+    door: { w: 1.2, h: 2.6 },
+    shopfront: { sill: 0.25, h: 2.7 },
+    awning: { depth: 1.5, tiltDeg: 22, y: 3.05 },
+    balcony: { depth: 0.8, thick: 0.15, railing: 0.95 },
+    aptBalcony: { depth: 1.2, glassH: 1.5 },
+    garageDoor: { w: 2.8, h: 2.4 },
+    fenceHeight: 1.9,
+    civic: {
+      bank: { floors: 2, floorHeight: 4.6, columns: 6, columnRadius: 0.38, columnOut: 1.6 },
+      police: { floors: 2, band: [3.4, 3.9] },
+      post: { floors: 2, clockRadius: 0.7 },
+      school: { floors: 2 },
+      flag: { pole: 9, w: 1.8, h: 1.2 },
+    },
+    fuel: { canopyHeight: 5.0, canopyThick: 0.6, inset: 3, pillar: 0.4, kiosk: [6, 3.2, 5] },
   },
 
   basilica: {
@@ -109,6 +151,7 @@ export const CONFIG = {
   },
 
   recova: {
+    floorY: 0.17,
     archBay: 3.6, // target bay width
     pierWidth: 0.7,
     springHeight: 2.9,
@@ -130,6 +173,14 @@ export const CONFIG = {
   },
 
   fountain: { rimHeight: 0.5, waterInset: 0.85 },
+
+  streetTrees: {
+    spacing: 15,
+    fromCurb: 1.1,
+    cornerClear: 8,
+    radius: [1.8, 2.6],
+    height: [6.5, 9],
+  },
 
   props: {
     lampSpacing: 16,

@@ -76,6 +76,40 @@ export function buildProps(city) {
       }
     }
   }
+  // street trees: along every block's curb, just inside it, clear of the corners and the plaza
+  const T = CONFIG.streetTrees;
+  const street = [];
+  for (const bl of city.blocks || []) {
+    if (bl.open) continue;
+    const pts = bl.curb;
+    const s = signedArea(pts) > 0 ? 1 : -1;
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 2 * T.cornerClear + 1) continue;
+      const nx = (-(z1 - z0) / len) * s, nz = ((x1 - x0) / len) * s;
+      const n = Math.floor((len - 2 * T.cornerClear) / T.spacing) + 1;
+      const step = n > 1 ? (len - 2 * T.cornerClear) / (n - 1) : 0;
+      for (let k = 0; k < n; k++) {
+        const t = (T.cornerClear + k * step) / len;
+        const p = [x0 + (x1 - x0) * t + nx * T.fromCurb, z0 + (z1 - z0) * t + nz * T.fromCurb];
+        if (city.plaza && pointInPoly(p, city.plaza.pts)) continue;
+        street.push([p[0], p[1], hash01(`${p[0].toFixed(1)}s${p[1].toFixed(1)}`)]);
+      }
+    }
+  }
+  if (street.length) {
+    const mesh = new THREE.InstancedMesh(treeGeometry(), material, street.length);
+    const [r0, r1] = T.radius, [h0, h1] = T.height;
+    street.forEach(([x, z, r], i) => {
+      const rad = r0 + (r1 - r0) * r, h = h0 + (h1 - h0) * hash01(`${r}t`);
+      m.makeRotationY(r * Math.PI * 2).scale(new THREE.Vector3(rad, h, rad)).setPosition(x, CONFIG.ground.layers.slab, z);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+
   if (trees.length) {
     const mesh = new THREE.InstancedMesh(treeGeometry(), material, trees.length);
     const [r0, r1] = C.treeRadius, [h0, h1] = C.treeHeight;

@@ -1,17 +1,16 @@
-// Streets, sidewalks, pedestrian paving, plaza, grass areas and fountains.
-// Flat layers stacked a few cm apart, each with its own polygonOffset so they never z-fight.
+// Streets, block slabs (sidewalks with real curbs and ochavas), plaza, grass, parking, fountains.
+// Roadways sit at street level; each block is a slab raised to curb height whose edge is the curb.
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { GeoBuilder, color, centroid } from './builder.js';
 
-const NO_SIDEWALK = new Set(['service']);
-
-function layerMaterial(step) {
+// polygonOffset in depth units only (no slope factor), so layers never bleed through curbs at grazing angles.
+function layerMaterial(units, factor = 0) {
   return new THREE.MeshLambertMaterial({
     vertexColors: true,
     polygonOffset: true,
-    polygonOffsetFactor: -step,
-    polygonOffsetUnits: -step * 4,
+    polygonOffsetFactor: factor,
+    polygonOffsetUnits: units,
   });
 }
 
@@ -56,37 +55,41 @@ function isCobble(street) {
 export function buildRoads(city) {
   const P = CONFIG.palette;
   const L = CONFIG.ground.layers;
-  const sidewalkW = city.meta.sidewalk;
   const group = new THREE.Group();
   group.name = 'roads';
 
-  const sidewalks = new GeoBuilder();
   const roads = new GeoBuilder();
+  const slabs = new GeoBuilder();
+  const patio = new GeoBuilder();
+  const overlay = new GeoBuilder();
   const paths = new GeoBuilder();
-  const plaza = new GeoBuilder();
-  const grass = new GeoBuilder();
   const solids = new GeoBuilder({ baseShade: true });
 
   const cAsphalt = color(P.asphalt), cCobble = color(P.cobble);
   const cSidewalk = color(P.sidewalk), cPlaza = color(P.plaza), cGrass = color(P.grass);
+  const cCurb = color(P.curb), cPatio = color(P.patio);
 
-  for (const s of city.streets) {
-    const hw = s.w / 2;
-    if (!NO_SIDEWALK.has(s.kind)) ribbon(sidewalks, s.pts, hw + sidewalkW, L.sidewalk, cSidewalk);
-    ribbon(roads, s.pts, hw, L.road, isCobble(s) ? cCobble : cAsphalt);
+  for (const s of city.streets) ribbon(roads, s.pts, s.w / 2, L.road, isCobble(s) ? cCobble : cAsphalt);
+
+  for (const bl of city.blocks || []) {
+    slabs.walls(bl.curb, 0, L.slab, cCurb);
+    slabs.polygon(bl.curb, L.slab, bl.open ? cPlaza : cSidewalk);
+    if (!bl.open) patio.polygon(bl.lot, L.overlay, cPatio);
   }
 
-  for (const p of city.paths) {
-    const col = p.kind === 'pedestrian' ? cPlaza : cSidewalk;
-    ribbon(paths, p.pts, p.w / 2, L.path, col);
-  }
+  for (const p of city.paths) ribbon(paths, p.pts, p.w / 2, L.path, p.kind === 'pedestrian' ? cPlaza : cSidewalk);
 
-  if (city.plaza) plaza.polygon(city.plaza.pts, L.plaza, cPlaza);
-
+  // area overlays are short prisms so they also look right where no slab is under them
+  const raised = (pts, col) => {
+    overlay.walls(pts, 0, L.overlay, col);
+    overlay.polygon(pts, L.overlay + 0.005, col);
+  };
+  if (city.plaza) raised(city.plaza.pts, cPlaza);
   const F = CONFIG.fountain;
   for (const a of city.areas) {
-    if (a.kind === 'grass') grass.polygon(a.pts, L.grass, cGrass);
-    else if (a.kind === 'plaza' || a.kind === 'paving') plaza.polygon(a.pts, L.plaza, cPlaza);
+    if (a.kind === 'grass') raised(a.pts, cGrass);
+    else if (a.kind === 'plaza' || a.kind === 'paving') raised(a.pts, cPlaza);
+    else if (a.kind === 'parking' || a.kind === 'fuel') raised(a.pts, cAsphalt);
     else if (a.kind === 'fountain') {
       solids.prism(a.pts, 0, F.rimHeight, color(P.stone));
       const [cx, cz] = centroid(a.pts);
@@ -102,12 +105,12 @@ export function buildRoads(city) {
   ground.polygon([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], 0, cGrass);
 
   const flat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  group.add(ground.mesh(flat));
-  group.add(grass.mesh(layerMaterial(1)));
-  group.add(sidewalks.mesh(layerMaterial(2)));
-  group.add(plaza.mesh(layerMaterial(3)));
-  group.add(roads.mesh(layerMaterial(4)));
-  group.add(paths.mesh(layerMaterial(5)));
+  group.add(ground.mesh(layerMaterial(2)));
+  group.add(roads.mesh(layerMaterial(-1)));
+  group.add(slabs.mesh(flat));
+  group.add(patio.mesh(layerMaterial(-2, -1)));
+  group.add(overlay.mesh(layerMaterial(-4, -1)));
+  group.add(paths.mesh(layerMaterial(-6, -1)));
   if (solids.triangleCount) group.add(solids.mesh(flat));
   return group;
 }

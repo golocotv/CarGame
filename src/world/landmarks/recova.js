@@ -37,7 +37,7 @@ export function buildRecovas(recovas) {
     const pts = rv.pts;
     const ccw = signedArea(pts) > 0;
 
-    b.polygon(pts, 0.05, floor);
+    b.polygon(pts, R.floorY, floor);
     b.polygon(pts, R.arcadeHeight, trim, false); // arcade ceiling
     b.walls(pts, R.arcadeHeight, R.upperHeight + R.parapet, wall);
     b.polygon(pts, R.upperHeight, color(P.roofFlat));
