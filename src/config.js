@@ -298,6 +298,81 @@ export const CONFIG = {
     minDistance: 0.3, // never stay inside a wall when the view is blocked at the car's side
   },
 
+  // NPC traffic and people. They only exist in a ring around the player and respawn out of view.
+  npc: {
+    counts: { car: 9, pickup: 3, moto: 4, bike: 4, people: 36 },
+    vehicleSpawn: [60, 180], // m from the player (respawns happen out of view)
+    vehicleDespawn: 230,
+    peopleSpawn: [20, 85],
+    peopleDespawn: 110,
+    stuckRespawn: 25, // s without moving: respawn (only when out of view)
+
+    // lanes: driving on the right
+    laneRightFrac: 0.25, // two-way street: lane center this fraction of the width right of the center line
+    oneWayRight: 1.2, // one-way street: lane center this far right of the center line (m)
+    curbClear: 0.6, // keep this far from the curb (m)
+    narrowWidth: 7.5, // streets this narrow (living streets) are slow
+    narrowSpeed: 4.5, // m/s
+    turnSpeed: 4.2, // m/s through a 90° corner
+    cornerTrim: 1.2, // turns start this far before the crossing street's curb (m)
+    straightBias: 2, // weight of going straight vs. turning at a crossing
+    followGap: 2.2, // m kept to whatever is ahead when stopped
+    lookAhead: { base: 7, perSpeed: 1.4 }, // m scanned ahead: base + speed × perSpeed
+    passAfter: 2.0, // s stopped behind the player's car/the player before squeezing past
+    passMaxShift: 1.6, // m sideways when squeezing past
+    lockApproach: 5, // m before a crossing where a vehicle asks for it (one vehicle per crossing)
+    gridlockAfter: 12, // s: two vehicles stuck on each other this long ignore each other (rare jams)
+    lockHoldMax: 4, // s: a vehicle stopped before a crossing it reserved gives it up
+    pedMargin: 1.0, // m: extra side margin for people on a crossing (they may step into the path)
+
+    kinds: {
+      car: {
+        length: 4.2, width: 1.72, height: 1.42, speed: [8, 11], accel: 2.2, decel: 4.5,
+        circles: [-1.3, 0, 1.3], radius: 0.86, laneShift: 0,
+        colors: ['#EDE6D6', '#D6D7D3', '#2F4A7A', '#8A8F94', '#C9B58E', '#3F5B45', '#7A2E2A', '#2B2B2B', '#9DB3C4', '#E3DCC2'],
+      },
+      pickup: {
+        length: 4.9, width: 1.82, height: 1.62, speed: [7.5, 10], accel: 1.9, decel: 4.2,
+        circles: [-1.65, -0.55, 0.55, 1.65], radius: 0.91, laneShift: 0,
+        colors: ['#EDE6D6', '#8A8F94', '#2B2B2B', '#5B6B4E', '#7A2E2A', '#C9B58E'],
+      },
+      moto: {
+        length: 2.0, width: 0.75, height: 1.1, speed: [9, 12.5], accel: 3.5, decel: 6,
+        circles: [-0.5, 0.5], radius: 0.42, laneShift: 0.9,
+        colors: ['#B8312F', '#1F1F1F', '#2F4A7A', '#D9D9D9', '#C77D2A'],
+      },
+      bike: {
+        length: 1.75, width: 0.6, height: 1.05, speed: [4, 5.5], accel: 1.2, decel: 3,
+        circles: [-0.45, 0.45], radius: 0.35, laneShift: 1.6,
+        colors: ['#2F6FA8', '#B8312F', '#3F7A3A', '#D9A55B', '#2A2A2A', '#EDE6D6'],
+      },
+    },
+    helmet: '#26282B',
+    vehicleTrim: '#2B2B2B',
+    tire: '#1E1E1E',
+
+    people: {
+      radius: 0.3,
+      height: [1.58, 1.88],
+      walkSpeed: [0.95, 1.45], // m/s
+      idleFraction: 0.18, // standing around instead of walking
+      crossChance: 0.4, // at a corner: chance to cross the street instead of turning along the block
+      crossClear: 20, // wait at the curb while a moving vehicle is this close to the crossing (m)
+      crossBlocked: 1.2, // ...or while a stopped vehicle's body is within this of it (m)
+      yieldAfter: 3, // s: a vehicle that has waited this long near a crossing goes first...
+      yieldDistance: 10, // ...if it is this close to it (m)
+      crossGiveUp: 15, // s waiting before picking another way
+      minNetworkNodes: 12, // sidewalk pieces smaller than this (cut off by walls) get no people
+      stride: 1.3,
+      swingDeg: 26,
+      shirts: ['#B8312F', '#2F4A7A', '#3F5B45', '#D9A55B', '#EDE6D6', '#8E6CC4', '#C77D2A', '#6B8FB3', '#D6D7D3', '#7A2E2A', '#2B2B2B'],
+      pants: ['#3A4E6E', '#2B2B2B', '#5A4632', '#8A8F94', '#2F3B52', '#C9B58E'],
+      skins: ['#C68B5E', '#E0B08A', '#A9714A', '#8A5A3B', '#EBC4A0'],
+      hair: ['#2B1D14', '#1A1410', '#5A3A22', '#8C8C8C', '#B8894E'],
+    },
+    shadowOpacity: 0.28,
+  },
+
   ui: { fadeMs: 300, toastMs: 1600 },
 
   collision: {

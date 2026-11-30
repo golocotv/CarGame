@@ -9,6 +9,7 @@ import { Player } from './player/player.js';
 import { Car } from './vehicle/car.js';
 import { ChaseCam } from './camera/chasecam.js';
 import { DebugOverlay } from './ui/debug.js';
+import { Npcs } from './npc/npcs.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 const R = CONFIG.render;
@@ -45,7 +46,7 @@ const toastEl = document.getElementById('toast');
 // state: 'onFoot' (default) <-> 'driving'; 'fly' is a debug-only free camera (?debug&fly)
 const params = new URLSearchParams(location.search);
 let state = params.has('debug') && params.has('fly') ? 'fly' : 'onFoot';
-let flycam = null, player = null, followcam = null, car = null, chasecam = null;
+let flycam = null, player = null, followcam = null, car = null, chasecam = null, npcs = null;
 let switching = false;
 
 function setState(next) {
@@ -110,6 +111,7 @@ loadCity()
     scene.add(group);
     if (state === 'fly') {
       flycam = new FlyCam(camera, city.meta.box);
+      if (!params.has('nonpc')) { npcs = new Npcs(city, world); scene.add(npcs.group); }
     } else {
       const S = CONFIG.player.spawn;
       const target = city.landmarks.basilica?.center || [0, 1];
@@ -120,6 +122,10 @@ loadCity()
       car = new Car(world, city);
       scene.add(car.object);
       chasecam = new ChaseCam(camera, world);
+      if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
+        npcs = new Npcs(city, world);
+        scene.add(npcs.group);
+      }
       if (params.has('debug') && params.has('drive')) { // debug: start in the car
         player.object.visible = false;
         chasecam.reset(car);
@@ -145,10 +151,13 @@ renderer.setAnimationLoop(() => {
   if (flycam) {
     const F = CONFIG.flyCam;
     flycam.update(dt, input.read({ mouse: F.mouseSensitivity, touch: F.touchLookSensitivity }));
+    npcs?.update(dt, { focus: camera.position, camera, car: null, player: null });
   } else if (player && state === 'onFoot') {
     const F = CONFIG.followCam;
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
-    player.update(dt, inp, followcam.yaw, car.circles());
+    npcs?.update(dt, { focus: player.pos, camera, car, player });
+    const others = npcs ? npcs.circlesNear(player.pos.x, player.pos.z, 6) : [];
+    player.update(dt, inp, followcam.yaw, [...car.circles(), ...others]);
     car.update(dt, null);
     const near = nearCar();
     document.body.classList.toggle('near-car', near);
@@ -157,7 +166,8 @@ renderer.setAnimationLoop(() => {
   } else if (car && state === 'driving') {
     const F = CONFIG.chaseCam;
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
-    car.update(dt, switching ? null : inp);
+    npcs?.update(dt, { focus: car.pos, camera, car, player: null });
+    car.update(dt, switching ? null : inp, npcs ? npcs.circlesNear(car.pos.x, car.pos.z, 8, false) : []);
     if (inp.reset && !switching) car.reset();
     if (inp.interact && !switching) exitCar();
     chasecam.update(dt, inp, car);

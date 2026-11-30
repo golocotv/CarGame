@@ -33,6 +33,8 @@ src/
     roads.js          streets, sidewalks, curbs, plaza paving
   player/             character, walking, animation
   vehicle/            car model, arcade driving model
+  npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
+                      pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision
   collision.js        2D (XZ-plane) collision against footprints
@@ -58,6 +60,7 @@ Extract:
 - **Buildings:** footprint polygons, with `building:levels` or `height` when present.
 - **Landmarks:** match by name/tag (Basílica, Cabildo, Casa del Virrey). Their footprints are **replaced** by the hand-built models in `landmarks/`.
 - **Gaps:** where a block has no building footprints, the game generates lots: 8–12 m frontage, 25–40 m deep, built right at the property line with no front setback (typical Argentine *línea municipal*).
+- **NPC graphs** (`tools/traffic.py`): `roads` (intersections + street edges with drivable directions, largest strongly connected lane set) and `walk` (sidewalk lines inset from the curb, corner crossings, plaza paths).
 - Clip everything to the box. Write compact JSON.
 
 ## Performance budget (phone is the constraint)

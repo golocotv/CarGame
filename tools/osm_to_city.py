@@ -17,6 +17,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blocks as B  # noqa: E402
+import traffic as T  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data", "raw", "lujan.osm")
@@ -428,6 +429,10 @@ def convert(report=False):
             b["f"] = f
     assign_uses(all_b, ntags, nodes, ways, proj, P, plaza, stats)
     buildings = all_b
+    roads, n_lanes, n_kept = T.road_graph(ways, P, nodes, ROAD_WIDTH)
+    walk = T.walk_graph(blocks_out, paths, plaza, [b["pts"] for b in buildings] + ([basilica[2]] if basilica else []))
+    stats["traffic lanes kept"] = f"{n_kept} of {n_lanes}"
+    stats["walk graph"] = f"{len(walk['nodes'])} nodes, {len(walk['edges'])} edges"
 
     def lm_entry(lm):
         if not lm:
@@ -463,6 +468,8 @@ def convert(report=False):
         "areas": areas,
         "blocks": blocks_out,
         "buildings": buildings,
+        "roads": roads,
+        "walk": walk,
     }
 
     with open(DST, "w", encoding="utf-8") as f:

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { CarModel } from './carModel.js';
+import { pushCircle } from '../collision.js';
 
 const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
 
@@ -85,7 +86,9 @@ export class Car {
 
   // ------------------------------------------------------------- physics
   // ctl: {throttle, brake, steer (-1 left .. 1 right), handbrake} or null when nobody is driving
-  update(dt, ctl) {
+  // dynamic: moving circles {x, z, r} that aren't in the static world (NPC vehicles)
+  update(dt, ctl, dynamic = []) {
+    this.dynamic = dynamic;
     const C = CONFIG.car;
     const f0 = this.fwd(), l0 = this.left();
     let s = this.vel.x * f0.x + this.vel.z * f0.z;
@@ -168,6 +171,7 @@ export class Car {
       for (const c of this.circles()) {
         const q = { x: c.x, z: c.z };
         this.world.resolve(q, c.r, true);
+        if (this.dynamic) for (const o of this.dynamic) pushCircle(q, c.r, o);
         const px = q.x - c.x, pz = q.z - c.z;
         if (px * px + pz * pz > 1e-10) {
           this.pos.x += px; this.pos.z += pz;

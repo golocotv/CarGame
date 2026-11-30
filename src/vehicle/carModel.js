@@ -4,7 +4,7 @@ import { CONFIG } from '../config.js';
 import { GeoBuilder, color } from '../world/builder.js';
 
 // Box-like solid from a bottom rectangle and a (smaller) top rectangle: [halfWidth, zBack, zFront].
-function frustum(b, y0, y1, bottom, top, col) {
+export function frustum(b, y0, y1, bottom, top, col) {
   const [bw, bz0, bz1] = bottom, [tw, tz0, tz1] = top;
   const v = (x, y, z) => new THREE.Vector3(x, y, z);
   const B = [v(-bw, y0, bz0), v(bw, y0, bz0), v(bw, y0, bz1), v(-bw, y0, bz1)];
