@@ -80,6 +80,18 @@ export const CONFIG = {
     // vertical stacking of flat layers (m) + polygonOffset steps to avoid z-fighting
     // y of flat layers (m): roadway, block slab (sidewalk top = curb height), overlays on the slab, paths
     layers: { road: 0.02, slab: 0.15, overlay: 0.16, path: 0.18 },
+    // polygonOffset per flat surface (more negative = drawn on top). Roads use no slope factor so they
+    // never bleed through curbs at grazing angles. Every overlapping surface pair needs distinct values.
+    depthOrder: {
+      ground: { units: 4, factor: 0 },
+      asphalt: { units: -1, factor: 0 },
+      cobble: { units: -4, factor: 0 },
+      patio: { units: -2, factor: -1 },
+      grass: { units: -5, factor: -1 },
+      paving: { units: -8, factor: -2 },
+      parking: { units: -11, factor: -3 },
+      paths: { units: -14, factor: -4 },
+    },
     jointSides: 10, // polygon sides used to round road joints
     cobbleRadius: 260, // streets within this distance of the monument are empedrado
   },

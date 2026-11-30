@@ -58,10 +58,11 @@ export function buildRoads(city) {
   const group = new THREE.Group();
   group.name = 'roads';
 
-  const roads = new GeoBuilder();
+  // one builder per surface: overlapping surfaces of different colors must never share a depth layer
+  const asphalt = new GeoBuilder(), cobble = new GeoBuilder();
   const slabs = new GeoBuilder();
   const patio = new GeoBuilder();
-  const overlay = new GeoBuilder();
+  const grass = new GeoBuilder(), paving = new GeoBuilder(), parking = new GeoBuilder();
   const paths = new GeoBuilder();
   const solids = new GeoBuilder({ baseShade: true });
 
@@ -69,7 +70,10 @@ export function buildRoads(city) {
   const cSidewalk = color(P.sidewalk), cPlaza = color(P.plaza), cGrass = color(P.grass);
   const cCurb = color(P.curb), cPatio = color(P.patio);
 
-  for (const s of city.streets) ribbon(roads, s.pts, s.w / 2, L.road, isCobble(s) ? cCobble : cAsphalt);
+  for (const s of city.streets) {
+    if (isCobble(s)) ribbon(cobble, s.pts, s.w / 2, L.road, cCobble);
+    else ribbon(asphalt, s.pts, s.w / 2, L.road, cAsphalt);
+  }
 
   for (const bl of city.blocks || []) {
     slabs.walls(bl.curb, 0, L.slab, cCurb);
@@ -80,16 +84,16 @@ export function buildRoads(city) {
   for (const p of city.paths) ribbon(paths, p.pts, p.w / 2, L.path, p.kind === 'pedestrian' ? cPlaza : cSidewalk);
 
   // area overlays are short prisms so they also look right where no slab is under them
-  const raised = (pts, col) => {
-    overlay.walls(pts, 0, L.overlay, col);
-    overlay.polygon(pts, L.overlay + 0.005, col);
+  const raised = (b, pts, col) => {
+    b.walls(pts, 0, L.overlay, col);
+    b.polygon(pts, L.overlay + 0.005, col);
   };
-  if (city.plaza) raised(city.plaza.pts, cPlaza);
+  if (city.plaza) raised(paving, city.plaza.pts, cPlaza);
   const F = CONFIG.fountain;
   for (const a of city.areas) {
-    if (a.kind === 'grass') raised(a.pts, cGrass);
-    else if (a.kind === 'plaza' || a.kind === 'paving') raised(a.pts, cPlaza);
-    else if (a.kind === 'parking' || a.kind === 'fuel') raised(a.pts, cAsphalt);
+    if (a.kind === 'grass') raised(grass, a.pts, cGrass);
+    else if (a.kind === 'plaza' || a.kind === 'paving') raised(paving, a.pts, cPlaza);
+    else if (a.kind === 'parking' || a.kind === 'fuel') raised(parking, a.pts, cAsphalt);
     else if (a.kind === 'fountain') {
       solids.prism(a.pts, 0, F.rimHeight, color(P.stone));
       const [cx, cz] = centroid(a.pts);
@@ -105,12 +109,17 @@ export function buildRoads(city) {
   ground.polygon([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], 0, cGrass);
 
   const flat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  group.add(ground.mesh(layerMaterial(2)));
-  group.add(roads.mesh(layerMaterial(-1)));
+  const D = CONFIG.ground.depthOrder;
+  const add = (b, d) => { if (b.triangleCount) group.add(b.mesh(layerMaterial(d.units, d.factor))); };
+  add(ground, D.ground);
+  add(asphalt, D.asphalt);
+  add(cobble, D.cobble);
   group.add(slabs.mesh(flat));
-  group.add(patio.mesh(layerMaterial(-2, -1)));
-  group.add(overlay.mesh(layerMaterial(-4, -1)));
-  group.add(paths.mesh(layerMaterial(-6, -1)));
+  add(patio, D.patio);
+  add(grass, D.grass);
+  add(paving, D.paving);
+  add(parking, D.parking);
+  add(paths, D.paths);
   if (solids.triangleCount) group.add(solids.mesh(flat));
   return group;
 }
