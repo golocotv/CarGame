@@ -1,28 +1,62 @@
-// Arcade car: bicycle model on the XZ plane with lateral grip (handbrake = low rear grip, drifts).
+// Any drivable vehicle (your own car, or a car/taxi/pickup/bus/ambulance/truck/moto/bike taken from traffic).
+// Arcade bicycle model on the XZ plane with lateral grip (handbrake = low rear grip, drifts).
+// Handling: CONFIG.car, overridden per kind by CONFIG.drive.kinds; size and collision from CONFIG.npc.kinds.
 // Collision: circles along the body against the static world; slide along walls, lose speed on impact.
 // heading h: forward = (sin h, cos h); left = (cos h, -sin h).
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { CarModel } from './carModel.js';
+import { vehicleModel, sirenPhase } from '../npc/models.js';
 import { pushCircle } from '../collision.js';
 
 const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
 
 export class Car {
-  // paint: body color; slot: player number, so each player's car is parked in its own spot
-  constructor(world, city, { paint, slot = 0 } = {}) {
+  // kind: 'own' (your car, with spinning wheels) or a traffic kind; paint: body color;
+  // slot: player number (your car is parked in your own spot); at: {x, z, heading, speed} to start there
+  constructor(world, city, { kind = 'own', paint = CONFIG.car.color, slot = 0, at = null } = {}) {
     this.world = world;
     this.city = city;
-    this.model = new CarModel(paint);
-    this.object = this.model.group;
+    this.kind = kind;
+    this.paint = paint;
+    this.C = driveSpec(kind);
+    this.twoWheel = !!this.C.twoWheel;
+    if (kind === 'own') {
+      this.model = new CarModel(paint);
+      this.object = this.model.group;
+    } else {
+      this.model = null;
+      this.object = new THREE.Group();
+      this.body = vehicleModel(kind, paint); // leans (two-wheelers), pitches and rolls
+      this.object.add(this.body);
+      this.object.add(shadowMesh(this.C));
+    }
     this.pos = { x: 0, z: 0 };
     this.heading = 0;
     this.vel = { x: 0, z: 0 };
     this.steer = 0;
     this.speed = 0; // signed, along heading
-    this.y = 0; this.pitch = 0; this.roll = 0;
-    const S = CONFIG.car.spawnNear;
-    this.placeAtStreet(S.x, S.z, true, slot * CONFIG.net.carSpacing);
+    this.y = 0; this.pitch = 0; this.roll = 0; this.lean = 0;
+    this.time = 0;
+    if (at) {
+      this.pos.x = at.x; this.pos.z = at.z; this.heading = at.heading;
+      this.vel.x = Math.sin(at.heading) * (at.speed || 0); this.vel.z = Math.cos(at.heading) * (at.speed || 0);
+      this.speed = at.speed || 0;
+      this.y = world.groundAt(at.x, at.z, CONFIG.ground.layers.road);
+      this.sync(0);
+    } else {
+      const S = CONFIG.car.spawnNear;
+      this.placeAtStreet(S.x, S.z, true, slot * CONFIG.net.carSpacing);
+    }
+  }
+
+  dispose() {
+    this.object.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+  }
+
+  // can someone standing at (x, z) get in? (close to the body)
+  reachable(x, z) {
+    return this.circles().some((c) => Math.hypot(c.x - x, c.z - z) - c.r < CONFIG.drive.enterReach);
   }
 
   // ------------------------------------------------------------ geometry
@@ -30,35 +64,36 @@ export class Car {
   left(h = this.heading) { return { x: Math.cos(h), z: -Math.sin(h) }; }
 
   circles() {
-    const f = this.fwd(), r = CONFIG.car.collisionRadius;
-    return CONFIG.car.collisionCircles.map((o) => ({ x: this.pos.x + f.x * o, z: this.pos.z + f.z * o, r }));
+    const f = this.fwd(), r = this.C.collisionRadius;
+    return this.C.collisionCircles.map((o) => ({ x: this.pos.x + f.x * o, z: this.pos.z + f.z * o, r }));
   }
 
   doorPosition() {
-    const D = CONFIG.car.doorOffset, f = this.fwd(), l = this.left();
+    const D = this.C.doorOffset, f = this.fwd(), l = this.left();
     return { x: this.pos.x + l.x * D.x + f.x * D.z, z: this.pos.z + l.z * D.x + f.z * D.z };
   }
 
-  // where the player gets out: driver (left) side first, then right; null if both are blocked
+  // where the player gets out: driver (left) side first, then right, then behind; null if all blocked
   exitPoint(radius) {
-    const C = CONFIG.car, f = this.fwd(), l = this.left();
-    for (const side of [1, -1]) {
-      const p = { x: this.pos.x + l.x * C.exitOffset * side + f.x * C.doorOffset.z, z: this.pos.z + l.z * C.exitOffset * side + f.z * C.doorOffset.z };
+    const C = this.C, f = this.fwd(), l = this.left();
+    const spots = [[C.exitOffset, C.doorOffset.z], [-C.exitOffset, C.doorOffset.z], [0, -C.size.length / 2 - 0.8]];
+    for (const [side, along] of spots) {
+      const p = { x: this.pos.x + l.x * side + f.x * along, z: this.pos.z + l.z * side + f.z * along };
       if (!this.world.blocked(p.x, p.z, radius)) return p;
     }
     return null;
   }
 
   fits(x, z, h) {
-    const f = this.fwd(h), r = CONFIG.car.collisionRadius;
-    return CONFIG.car.collisionCircles.every((o) => !this.world.blocked(x + f.x * o, z + f.z * o, r, true));
+    const f = this.fwd(h), r = this.C.collisionRadius;
+    return this.C.collisionCircles.every((o) => !this.world.blocked(x + f.x * o, z + f.z * o, r, true));
   }
 
   // Put the car on the nearest street to (x, z): at the right-hand curb when parking, else on the center line.
   placeAtStreet(x, z, park, base = 0) {
     const near = nearestStreet(this.city, x, z);
     if (!near) return false;
-    const C = CONFIG.car;
+    const C = this.C;
     for (const step of [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30]) {
       const shift = base + step;
       for (const flip of [0, Math.PI]) {
@@ -91,7 +126,8 @@ export class Car {
   // dynamic: moving circles {x, z, r} that aren't in the static world (NPC vehicles)
   update(dt, ctl, dynamic = []) {
     this.dynamic = dynamic;
-    const C = CONFIG.car;
+    this.time += dt;
+    const C = this.C;
     const f0 = this.fwd(), l0 = this.left();
     let s = this.vel.x * f0.x + this.vel.z * f0.z;
     const lat = this.vel.x * l0.x + this.vel.z * l0.z;
@@ -129,7 +165,7 @@ export class Car {
   }
 
   moveWithCollision(dt) {
-    const C = CONFIG.car;
+    const C = this.C;
     const dx = this.vel.x * dt, dz = this.vel.z * dt;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (C.collisionRadius * 0.4)));
     const push = { x: 0, z: 0 };
@@ -188,18 +224,29 @@ export class Car {
 
   // ----------------------------------------------------------- visuals
   sync(dt) {
-    const C = CONFIG.car, f = this.fwd(), l = this.left();
+    const C = this.C, f = this.fwd(), l = this.left();
     const g = (x, z) => this.world.groundAt(x, z, CONFIG.ground.layers.road);
-    const hb = C.wheelbase / 2, ht = C.track / 2;
+    const hb = C.wheelbase / 2, ht = Math.max(C.track, 0.3) / 2;
     const yf = g(this.pos.x + f.x * hb, this.pos.z + f.z * hb), yr = g(this.pos.x - f.x * hb, this.pos.z - f.z * hb);
     const yl = g(this.pos.x + l.x * ht, this.pos.z + l.z * ht), yrt = g(this.pos.x - l.x * ht, this.pos.z - l.z * ht);
     const k = dt > 0 ? 1 - Math.exp(-C.suspensionRate * dt) : 1;
     this.y += ((yf + yr) / 2 - this.y) * k;
     this.pitch += (Math.atan2(yf - yr, C.wheelbase) - this.pitch) * k;
-    this.roll += (Math.atan2(yl - yrt, C.track) - this.roll) * k;
+    this.roll += ((this.twoWheel ? 0 : Math.atan2(yl - yrt, ht * 2)) - this.roll) * k;
+    if (this.twoWheel && dt > 0) { // lean into turns: tan(lean) = v * yawRate / g
+      const yawRate = (this.speed * Math.tan(this.steer)) / C.wheelbase;
+      const max = THREE.MathUtils.degToRad(CONFIG.drive.maxLeanDeg);
+      const target = -THREE.MathUtils.clamp(Math.atan((this.speed * yawRate) / 9.8), -max, max);
+      this.lean += (target - this.lean) * (1 - Math.exp(-6 * dt));
+    }
     this.object.position.set(this.pos.x, this.y, this.pos.z);
     this.object.rotation.y = this.heading;
-    this.model.pose(dt, this.steer, this.speed, this.pitch, this.roll, 0);
+    if (this.model) this.model.pose(dt, this.steer, this.speed, this.pitch, this.roll, 0);
+    else {
+      this.body.rotation.set(-this.pitch, 0, this.roll + this.lean);
+      const siren = this.body.userData.siren;
+      if (siren) { const ph = sirenPhase(this.time); siren.forEach((m, i) => { m.visible = ph === i; }); }
+    }
   }
 }
 
@@ -219,4 +266,32 @@ export function nearestStreet(city, x, z) {
     }
   }
   return best;
+}
+
+// Handling and size of a drivable kind ('own' = your car: CONFIG.car as is)
+export function driveSpec(kind) {
+  if (kind === 'own') return { ...CONFIG.car, cam: {} };
+  const K = CONFIG.npc.kinds[kind], D = CONFIG.drive.kinds[kind] || {};
+  const spec = {
+    ...CONFIG.car, ...D,
+    size: { length: K.length, width: K.width, height: K.height },
+    collisionCircles: K.circles, collisionRadius: K.radius,
+    cam: D.cam || {},
+  };
+  if (D.track === undefined) spec.track = K.width - 0.17;
+  if (D.wheelbase === undefined) spec.wheelbase = Math.min(CONFIG.car.wheelbase, K.length * 0.6);
+  spec.doorOffset = { x: K.width / 2 + 0.1, z: spec.twoWheel ? 0 : K.length * 0.12 };
+  spec.exitOffset = K.width / 2 + 0.7;
+  spec.shadow = { width: K.width + 0.45, length: K.length + 0.6, opacity: CONFIG.car.shadow.opacity };
+  return spec;
+}
+
+function shadowMesh(C) {
+  const S = C.shadow;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(S.width, S.length).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: S.opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -20 }),
+  );
+  m.position.y = 0.01;
+  return m;
 }

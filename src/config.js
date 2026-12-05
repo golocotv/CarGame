@@ -92,6 +92,7 @@ export const CONFIG = {
       parking: { units: -11, factor: -3 },
       paths: { units: -14, factor: -4 },
     },
+    parkRoadLift: 0.05, // m: streets inside a park sit this far above its grass (beats its depth offset)
     jointSides: 10, // polygon sides used to round road joints
     cobbleRadius: 260, // streets within this distance of the monument are empedrado
   },
@@ -202,6 +203,7 @@ export const CONFIG = {
     treeRadius: [2.4, 3.6],
     treeHeight: [6, 9],
     treeMaxCount: 400,
+    treeWayClear: 1.5, // m: park trees stay this far from the edge of streets and paths
     treeAreaRadius: 450, // only plant trees in grass areas this close to origin
   },
 
@@ -280,6 +282,35 @@ export const CONFIG = {
     shadow: { width: 2.2, length: 4.9, opacity: 0.32 },
   },
 
+  // Every vehicle you can drive: overrides on top of CONFIG.car (handling) and CONFIG.chaseCam (camera).
+  // Size, collision circles and colors come from CONFIG.npc.kinds[kind] (the same models drive in traffic).
+  drive: {
+    enterReach: 1.3, // m from a vehicle's body to get in
+    takeMaxSpeed: 4, // m/s: a traffic vehicle must be this slow (or stopped) to take over
+    maxBorrowed: 3, // vehicles you left somewhere stay parked; older ones go back to traffic (out of sight)
+    kinds: {
+      car: {},
+      taxi: {},
+      pickup: { topSpeed: 17, accel: 2.4, wheelbase: 3.1, track: 1.62, cam: { distance: 7 } },
+      bus: {
+        topSpeed: 12.5, accel: 1.3, brake: 5, wheelbase: 6.2, track: 2.1, maxSteerDeg: 40, steerAtTopSpeed: 0.55,
+        grip: 10, cam: { distance: 14, pivotHeight: 3.2 },
+      },
+      ambulance: { topSpeed: 20, accel: 3.0, wheelbase: 3.4, track: 1.75, cam: { distance: 8.5, pivotHeight: 1.9 } },
+      truck: { topSpeed: 14, accel: 1.6, brake: 6, wheelbase: 4.2, track: 2.0, maxSteerDeg: 36, cam: { distance: 10.5, pivotHeight: 2.6 } },
+      garbage: { topSpeed: 12, accel: 1.3, brake: 6, wheelbase: 4.6, track: 2.0, maxSteerDeg: 36, cam: { distance: 11.5, pivotHeight: 2.8 } },
+      moto: {
+        twoWheel: true, topSpeed: 22, accel: 4.5, brake: 9, reverseTopSpeed: 1.5, wheelbase: 1.35, track: 0,
+        maxSteerDeg: 30, steerAtTopSpeed: 0.3, grip: 14, handbrakeGrip: 3, cam: { distance: 5, pivotHeight: 1.3 },
+      },
+      bike: {
+        twoWheel: true, topSpeed: 8, accel: 1.8, brake: 5, reverseTopSpeed: 1.2, reverseAccel: 1, wheelbase: 1.05, track: 0,
+        maxSteerDeg: 35, steerAtTopSpeed: 0.5, grip: 14, handbrakeGrip: 3, cam: { distance: 4.5, pivotHeight: 1.2 },
+      },
+    },
+    maxLeanDeg: 30, // two-wheelers lean into turns
+  },
+
   chaseCam: {
     distance: 6.5,
     pivotHeight: 1.2,
@@ -300,7 +331,7 @@ export const CONFIG = {
 
   // NPC traffic and people. They only exist in a ring around the player and respawn out of view.
   npc: {
-    counts: { car: 9, pickup: 3, moto: 4, bike: 4, people: 36 },
+    counts: { car: 7, taxi: 2, pickup: 2, moto: 4, bike: 4, bus: 2, ambulance: 1, truck: 1, garbage: 1, people: 36 },
     vehicleSpawn: [60, 180], // m from the player (respawns happen out of view)
     vehicleDespawn: 230,
     peopleSpawn: [20, 85],
@@ -320,6 +351,7 @@ export const CONFIG = {
     lookAhead: { base: 7, perSpeed: 1.4 }, // m scanned ahead: base + speed × perSpeed
     passAfter: 2.0, // s stopped behind the player's car/the player before squeezing past
     passMaxShift: 1.6, // m sideways when squeezing past
+    passMaxShiftWide: 2.6, // ...past a bus at its stop or (ambulance) traffic making way
     lockApproach: 5, // m before a crossing where a vehicle asks for it (one vehicle per crossing)
     gridlockAfter: 12, // s: two vehicles stuck on each other this long ignore each other (rare jams)
     lockHoldMax: 4, // s: a vehicle stopped before a crossing it reserved gives it up
@@ -346,7 +378,40 @@ export const CONFIG = {
         circles: [-0.45, 0.45], radius: 0.35, laneShift: 1.6,
         colors: ['#2F6FA8', '#B8312F', '#3F7A3A', '#D9A55B', '#2A2A2A', '#EDE6D6'],
       },
+      // Buenos Aires style taxi: black with a yellow roof (roof and sign are fixed parts of the model)
+      taxi: {
+        length: 4.2, width: 1.72, height: 1.42, speed: [8, 11], accel: 2.2, decel: 4.5,
+        circles: [-1.3, 0, 1.3], radius: 0.86, laneShift: 0,
+        colors: ['#1C1C1C'], stops: { every: [120, 260], time: [2, 4] }, // pulls over now and then
+      },
+      // colectivo: prefers the main streets, stops every couple of blocks
+      bus: {
+        length: 11.5, width: 2.5, height: 3.1, speed: [6.5, 8.5], accel: 1.0, decel: 3.5,
+        circles: [-4.6, -2.3, 0, 2.3, 4.6], radius: 1.28, laneShift: 0, mainStreets: true,
+        colors: ['#2F6FA8', '#C9302C', '#E3B23C', '#3F7A3A'], stops: { every: [170, 260], time: [4, 7] },
+      },
+      // ambulance: faster, flashing lights; traffic ahead pulls aside and lets it pass
+      ambulance: {
+        length: 5.4, width: 2.0, height: 2.5, speed: [11, 13.5], accel: 3.0, decel: 6,
+        circles: [-1.7, -0.55, 0.55, 1.7], radius: 1.0, laneShift: 0, siren: true,
+        colors: ['#F4F4F2'],
+      },
+      truck: { // delivery truck: colored cab, white box
+        length: 7.0, width: 2.3, height: 3.0, speed: [6.5, 9], accel: 1.2, decel: 3.5,
+        circles: [-2.6, -1.3, 0, 1.3, 2.6], radius: 1.15, laneShift: 0,
+        colors: ['#EDE6D6', '#2F4A7A', '#C77D2A', '#7A2E2A'],
+      },
+      garbage: { // garbage truck: slow, stops often
+        length: 8.0, width: 2.4, height: 3.2, speed: [5, 7], accel: 1.0, decel: 3.5,
+        circles: [-3.0, -1.5, 0, 1.5, 3.0], radius: 1.2, laneShift: 0,
+        colors: ['#E8E4DA'], stops: { every: [60, 130], time: [3, 5] },
+      },
     },
+    mainStreetBias: 6, // buses: how much more likely to turn into a main street than a side street
+    mainStreetKinds: ['primary', 'secondary', 'tertiary'],
+    yieldTo: { look: 22, shift: 1.0, speed: 3 }, // ambulance behind you within `look` m: move `shift` m right, slow down
+    sirenColors: ['#D9241C', '#2F6FE0'],
+    sirenHz: 3, // light flashes per second
     helmet: '#26282B',
     vehicleTrim: '#2B2B2B',
     tire: '#1E1E1E',
@@ -362,6 +427,8 @@ export const CONFIG = {
       yieldAfter: 3, // s: a vehicle that has waited this long near a crossing goes first...
       yieldDistance: 10, // ...if it is this close to it (m)
       crossGiveUp: 15, // s waiting before picking another way
+      fleeTime: 3.5, // s a driver whose vehicle you took runs off before calming down
+      fleeSpeed: 3.8, // m/s
       minNetworkNodes: 12, // sidewalk pieces smaller than this (cut off by walls) get no people
       stride: 1.3,
       swingDeg: 26,
@@ -417,7 +484,7 @@ export const CONFIG = {
     maxPlayers: 8,
     sendHz: 12, // state updates per second
     interpDelay: 0.2, // s: remote players are shown this far in the past, interpolated
-    roomPrefix: 'lujan-plaza-belgrano/v1/',
+    roomPrefix: 'lujan-plaza-belgrano/v2/', // bump when the messages change (old and new versions can't share rooms)
     codeLetters: 'ABCDEFGHJKLMNPQRSTUVWXYZ', // no I/O (look like 1/0)
     codeLength: 5,
     connectTimeoutMs: 8000,

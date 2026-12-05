@@ -61,6 +61,17 @@ export function buildProps(city) {
   }
 
   // trees on grass polygons near the center, on a jittered grid, never inside a building footprint
+  // nor on a street or path running through the park
+  const ways = [...city.streets, ...city.paths];
+  const onWay = ([x, z]) => ways.some((w) => {
+    for (let i = 0; i < w.pts.length - 1; i++) {
+      const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1];
+      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+      if (Math.hypot(x - ax - ex * t, z - az - ez * t) < w.w / 2 + C.treeWayClear) return true;
+    }
+    return false;
+  });
   const trees = [];
   const footprints = city.buildings.map((b) => b.pts);
   for (const a of city.areas) {
@@ -72,7 +83,7 @@ export function buildProps(city) {
       for (let z = Math.min(...zs); z < Math.max(...zs); z += C.treeSpacing) {
         const r = hash01(`${x.toFixed(1)},${z.toFixed(1)}`);
         const p = [x + (r - 0.5) * C.treeSpacing * 0.6, z + (hash01(`${r}`) - 0.5) * C.treeSpacing * 0.6];
-        if (!pointInPoly(p, a.pts) || footprints.some((f) => pointInPoly(p, f))) continue;
+        if (!pointInPoly(p, a.pts) || footprints.some((f) => pointInPoly(p, f)) || onWay(p)) continue;
         trees.push([p[0], p[1], r]);
         if (trees.length >= C.treeMaxCount) break;
       }

@@ -35,6 +35,11 @@ function wheel(b, x, y, z, r, w, sides, col) {
 export const SEATS = { moto: { y: 0.82, z: -0.25, lean: 0.35 }, bike: { y: 0.98, z: -0.28, lean: 0.3 } };
 
 function sedan(K) {
+  const g = sedanBuilders(K);
+  return { tint: g.tint.build(), fixed: g.fixed.build() };
+}
+
+function sedanBuilders(K) {
   const tint = new GeoBuilder(), fixed = new GeoBuilder();
   const N = CONFIG.npc, glass = color(CONFIG.palette.glass), trim = color(N.vehicleTrim), tire = color(N.tire);
   const hw = K.width / 2, hl = K.length / 2, H = K.height, yb0 = 0.3, yb1 = 0.86;
@@ -45,7 +50,7 @@ function sedan(K) {
   for (const z of [-1, 1]) fixed.box(id, 0, 0.42, z * (hl + 0.04), K.width + 0.02, 0.18, 0.12, trim);
   lights(fixed, hw, hl);
   for (const x of [-1, 1]) for (const z of [-1, 1]) wheel(fixed, x * (hw - 0.12), 0.31, z * 1.3, 0.31, 0.2, 8, tire);
-  return { tint: tint.build(), fixed: fixed.build() };
+  return { tint, fixed };
 }
 
 function pickup(K) {
@@ -67,12 +72,93 @@ function pickup(K) {
   return { tint: tint.build(), fixed: fixed.build() };
 }
 
-function lights(b, hw, hl) {
+function lights(b, hw, hl, y = 0.7) {
   const L = CONFIG.car.lightColors;
   for (const x of [-1, 1]) {
-    b.box(id, x * (hw - 0.28), 0.7, hl + 0.01, 0.36, 0.13, 0.02, color(L.head));
-    b.box(id, x * (hw - 0.22), 0.72, -hl - 0.01, 0.34, 0.13, 0.02, color(L.tail));
+    b.box(id, x * (hw - 0.28), y, hl + 0.01, 0.36, 0.13, 0.02, color(L.head));
+    b.box(id, x * (hw - 0.22), y + 0.02, -hl - 0.01, 0.34, 0.13, 0.02, color(L.tail));
   }
+}
+
+// Buenos Aires taxi: the sedan, black, with a yellow roof and a roof sign
+function taxi(K) {
+  const g = sedanBuilders(K);
+  const yellow = color('#F2C230');
+  g.fixed.box(id, 0, K.height + 0.03, -0.3, K.width - 0.38, 0.03, 1.3, yellow);
+  g.fixed.box(id, 0, K.height + 0.15, -0.15, 0.55, 0.18, 0.2, yellow);
+  return { tint: g.tint.build(), fixed: g.fixed.build() };
+}
+
+// colectivo: tall box, window band, doors on the right (-X), destination sign
+function bus(K) {
+  const tint = new GeoBuilder(), fixed = new GeoBuilder();
+  const N = CONFIG.npc, glass = color(CONFIG.palette.glass), trim = color(N.vehicleTrim), tire = color(N.tire);
+  const W = K.width, L = K.length, H = K.height, hw = W / 2, hl = L / 2;
+  tint.box(id, 0, (0.38 + H) / 2, 0, W, H - 0.38, L, WHITE);
+  for (const x of [-1, 1]) fixed.box(id, x * (hw + 0.01), 1.95, -0.4, 0.02, 0.95, L - 2.8, glass); // side windows
+  fixed.box(id, 0, 1.75, hl + 0.01, W - 0.24, 1.5, 0.02, glass); // windshield
+  fixed.box(id, 0, 2.0, -hl - 0.01, W - 0.5, 0.8, 0.02, glass); // rear window
+  fixed.box(id, 0, H - 0.25, hl + 0.02, 1.7, 0.28, 0.02, color('#2A2A2A')); // destination sign
+  fixed.box(id, 0, H - 0.25, hl + 0.03, 1.3, 0.14, 0.02, color('#F2A33A'));
+  for (const z of [hl - 1.0, -0.6]) fixed.box(id, -hw - 0.015, 1.25, z, 0.02, 2.0, 1.1, color('#2A2A2A')); // doors
+  fixed.box(id, 0, H + 0.01, 0, W - 0.1, 0.02, L - 0.2, color('#E8E4DA')); // light roof
+  for (const z of [-1, 1]) fixed.box(id, 0, 0.5, z * (hl + 0.05), W + 0.02, 0.3, 0.12, trim);
+  lights(fixed, hw, hl, 0.85);
+  for (const x of [-1, 1]) for (const z of [hl - 2.3, -hl + 2.9]) wheel(fixed, x * (hw - 0.2), 0.5, z, 0.5, 0.32, 10, tire);
+  return { tint: tint.build(), fixed: fixed.build() };
+}
+
+// ambulance: van (low hood + tall box), red stripes; the flashing lights are a separate mesh (SirenMeshes)
+export const SIREN = { y: 0.08, z: -1.25, x: 0.45 }; // light bar: on the box roof, near the front
+function ambulance(K) {
+  const tint = new GeoBuilder(), fixed = new GeoBuilder();
+  const N = CONFIG.npc, glass = color(CONFIG.palette.glass), trim = color(N.vehicleTrim), tire = color(N.tire), red = color('#C9302C');
+  const W = K.width, L = K.length, H = K.height, hw = W / 2, hl = L / 2;
+  const hood = 1.0; // the box starts this far behind the front
+  tint.box(id, 0, (0.4 + 1.15) / 2, hl - hood / 2, W - 0.1, 1.15 - 0.4, hood, WHITE); // hood
+  tint.box(id, 0, (0.4 + H) / 2, -hood / 2, W, H - 0.4, L - hood, WHITE); // body
+  fixed.box(id, 0, 1.7, hl - hood + 0.01, W - 0.3, 0.6, 0.02, glass); // windshield
+  for (const x of [-1, 1]) {
+    fixed.box(id, x * (hw + 0.01), 1.7, hl - hood - 0.6, 0.02, 0.55, 0.9, glass); // cab windows
+    fixed.box(id, x * (hw + 0.01), 1.1, -hood / 2, 0.02, 0.22, L - hood - 0.2, red); // stripe
+  }
+  fixed.box(id, 0, 1.1, -hl - 0.01, W - 0.2, 0.22, 0.02, red);
+  fixed.box(id, 0, 1.9, -hl - 0.01, W - 0.8, 0.6, 0.02, glass); // rear windows
+  for (const z of [-1, 1]) fixed.box(id, 0, 0.5, z * (hl + 0.04), W + 0.02, 0.2, 0.12, trim);
+  fixed.box(id, 0, H + SIREN.y - 0.06, hl - hood + SIREN.z + 1.0, 1.2, 0.05, 0.3, trim); // light bar base
+  lights(fixed, hw, hl, 0.8);
+  for (const x of [-1, 1]) for (const z of [hl - 1.0, -hl + 1.1]) wheel(fixed, x * (hw - 0.15), 0.38, z, 0.38, 0.24, 8, tire);
+  return { tint: tint.build(), fixed: fixed.build() };
+}
+
+// delivery truck: cab in the paint color, white cargo box
+function truck(K) {
+  return boxTruck(K, color('#EDEBE6'), 1.9);
+}
+
+// garbage truck: light cab, green compactor body
+function garbage(K) {
+  return boxTruck(K, color('#3F6B45'), 2.0, true);
+}
+
+function boxTruck(K, boxColor, cabLen, compactor = false) {
+  const tint = new GeoBuilder(), fixed = new GeoBuilder();
+  const N = CONFIG.npc, glass = color(CONFIG.palette.glass), trim = color(N.vehicleTrim), tire = color(N.tire);
+  const W = K.width, L = K.length, H = K.height, hw = W / 2, hl = L / 2;
+  const cabH = 2.45, boxFront = hl - cabLen - 0.1;
+  tint.box(id, 0, (0.45 + cabH) / 2, hl - cabLen / 2, W, cabH - 0.45, cabLen, WHITE); // cab
+  fixed.box(id, 0, 1.85, hl + 0.01, W - 0.25, 0.75, 0.02, glass);
+  for (const x of [-1, 1]) fixed.box(id, x * (hw + 0.01), 1.85, hl - cabLen / 2, 0.02, 0.6, cabLen - 0.5, glass);
+  fixed.box(id, 0, (0.95 + H) / 2, (boxFront - hl) / 2, W, H - 0.95, boxFront + hl, boxColor); // cargo / compactor
+  fixed.box(id, 0, 0.75, (boxFront - hl) / 2, W - 0.3, 0.3, boxFront + hl, trim); // chassis
+  if (compactor) {
+    fixed.box(id, 0, (0.8 + H - 0.4) / 2, -hl - 0.25, W - 0.2, H - 1.2, 0.5, color('#2F4F35')); // rear hopper
+    for (const x of [-1, 1]) fixed.box(id, x * (hw + 0.01), 1.6, (boxFront - hl) / 2, 0.02, 0.18, boxFront + hl - 0.4, color('#E8E4DA'));
+  }
+  for (const z of [-1, 1]) fixed.box(id, 0, 0.55, z * (hl + 0.05), W + 0.02, 0.2, 0.12, trim);
+  lights(fixed, hw, hl, 0.85);
+  for (const x of [-1, 1]) for (const z of [hl - 1.2, -hl + 1.5]) wheel(fixed, x * (hw - 0.2), 0.48, z, 0.48, 0.32, 10, tire);
+  return { tint: tint.build(), fixed: fixed.build() };
 }
 
 function moto() {
@@ -120,13 +206,78 @@ function bike() {
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 
-const BUILD = { car: sedan, pickup, moto, bike };
+const BUILD = { car: sedan, pickup, moto, bike, taxi, bus, ambulance, truck, garbage };
+const cache = new Map();
+
+// geometry of a vehicle kind: {tint (white, gets the paint color), fixed}; built once, shared
+export function vehicleGeometry(kind) {
+  if (!cache.has(kind)) cache.set(kind, BUILD[kind](CONFIG.npc.kinds[kind]));
+  return cache.get(kind);
+}
+
+// A single vehicle as an ordinary mesh (the one you drive or left parked): paint baked into the colors
+export function vehicleModel(kind, paint) {
+  const geo = vehicleGeometry(kind);
+  const tint = geo.tint.clone();
+  const col = tint.attributes.color, c = _c.set(paint);
+  for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * c.r, col.getY(i) * c.g, col.getZ(i) * c.b);
+  geo.fixed.userData.shared = true; // cached: never dispose
+  UNIT_BOX.userData.shared = true;
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(tint, material()), new THREE.Mesh(geo.fixed, material()));
+  if (CONFIG.npc.kinds[kind].siren) {
+    const K = CONFIG.npc.kinds[kind];
+    group.userData.siren = [-1, 1].map((side, i) => {
+      const m = new THREE.Mesh(UNIT_BOX, new THREE.MeshBasicMaterial({ color: CONFIG.npc.sirenColors[i] }));
+      m.scale.set(0.42, 0.14, 0.24);
+      m.position.set(side * SIREN.x, K.height + SIREN.y, K.length / 2 + SIREN.z);
+      group.add(m);
+      return m;
+    });
+  }
+  return group;
+}
+
+// flashing: which of the two lights is on at time t (seconds)
+export function sirenPhase(t, offset = 0) {
+  return Math.floor((t + offset) * CONFIG.npc.sirenHz * 2) % 2;
+}
+
+// Ambulance light bars for traffic: one instanced box per light, color switched every flash
+export class SirenMeshes {
+  constructor(count) {
+    this.mesh = new THREE.InstancedMesh(UNIT_BOX, new THREE.MeshBasicMaterial({ color: 0xffffff }), Math.max(1, count * 2));
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, WHITE);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.on = [new THREE.Color(CONFIG.npc.sirenColors[0]), new THREE.Color(CONFIG.npc.sirenColors[1])];
+    this.off = new THREE.Color('#3A3A3A');
+  }
+
+  // vehicle matrix m, flash phase 0/1
+  set(i, m, phase) {
+    const K = CONFIG.npc.kinds.ambulance;
+    for (let k = 0; k < 2; k++) {
+      const side = k === 0 ? -1 : 1;
+      _m2.makeTranslation(side * SIREN.x, K.height + SIREN.y, K.length / 2 + SIREN.z).multiply(_ms.makeScale(0.42, 0.14, 0.24));
+      this.mesh.setMatrixAt(i * 2 + k, _m3.multiplyMatrices(m, _m2));
+      this.mesh.setColorAt(i * 2 + k, phase === k ? this.on[k] : this.off);
+    }
+  }
+
+  finish(n) {
+    this.mesh.count = n * 2;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+const _ms = new THREE.Matrix4(), _m3 = new THREE.Matrix4();
 
 // One kind of vehicle: two instanced meshes (paint + fixed parts).
 export class VehicleMeshes {
   constructor(kind, count) {
-    const K = CONFIG.npc.kinds[kind];
-    const geo = BUILD[kind](K);
+    const geo = vehicleGeometry(kind);
     this.tint = instanced(geo.tint, count, true);
     this.fixed = instanced(geo.fixed, count, false);
     this.count = count;

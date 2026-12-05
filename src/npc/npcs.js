@@ -6,9 +6,10 @@ import { pushCircle } from '../collision.js';
 import { RoadNet, WalkNet } from './roadnet.js';
 import { Vehicle } from './vehicles.js';
 import { Pedestrian } from './pedestrians.js';
-import { VehicleMeshes, PeopleMeshes, Shadows, SEATS, PERSON_HIP } from './models.js';
+import { VehicleMeshes, PeopleMeshes, Shadows, SirenMeshes, SEATS, PERSON_HIP, sirenPhase } from './models.js';
 
-const KINDS = ['car', 'pickup', 'moto', 'bike'];
+const KINDS = Object.keys(CONFIG.npc.kinds);
+const TWO_WHEEL = new Set(['moto', 'bike']);
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4(), _root = new THREE.Matrix4();
 const _pose = {};
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -28,12 +29,12 @@ export class Npcs {
     this.meshes = {};
     let riders = 0;
     for (const kind of KINDS) {
-      const n = this.road ? N.counts[kind] : 0;
+      const n = this.road ? N.counts[kind] || 0 : 0;
       this.meshes[kind] = new VehicleMeshes(kind, n);
       this.meshes[kind].add(this.group);
       for (let i = 0; i < n; i++) {
         const v = new Vehicle(kind, i);
-        if (kind === 'moto' || kind === 'bike') v.rider = N.counts.people + riders++;
+        if (TWO_WHEEL.has(kind)) v.rider = N.counts.people + riders++;
         this.vehicles.push(v);
       }
     }
@@ -44,6 +45,9 @@ export class Npcs {
     this.peopleMeshes.add(this.group);
     this.shadows = new Shadows(this.vehicles.length + N.counts.people + riders);
     this.group.add(this.shadows.mesh);
+    this.sirens = new SirenMeshes(this.vehicles.filter((v) => v.K.siren).length);
+    this.group.add(this.sirens.mesh);
+    this.time = 0;
 
     this.frustum = new THREE.Frustum();
     this.first = true;
@@ -52,10 +56,12 @@ export class Npcs {
     if (this.walk) this.walkCum = cumulative(this.walk.sidewalkEdges.map((e) => e.len));
   }
 
-  // ctx: {focus: {x, z}, camera, car (player's car), player (on foot, or null when driving)}
+  // ctx: {focus: {x, z}, camera, fleet (the player's vehicles: driven, parked), player (on foot, or null), others}
   update(dt, ctx) {
     const N = CONFIG.npc;
+    this.time += dt;
     if (this.road) this.road.time += dt;
+    const fleet = ctx.fleet || [];
     ctx.camera.updateMatrixWorld();
     _m.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(_m);
@@ -66,8 +72,8 @@ export class Npcs {
     for (const v of this.vehicles) if (v.active) obs.push(...v.circles);
     for (const p of this.people) if (p.active) obs.push(p.circle);
     const playerObs = [];
-    if (ctx.car) {
-      for (const c of ctx.car.circles()) playerObs.push({ ...c, owner: ctx.car, type: 'player', speed: Math.abs(ctx.car.speed), vx: ctx.car.vel.x, vz: ctx.car.vel.z });
+    for (const car of fleet) {
+      for (const c of car.circles()) playerObs.push({ ...c, owner: car, type: 'player', speed: Math.abs(car.speed), vx: car.vel.x, vz: car.vel.z });
     }
     if (ctx.player) {
       const p = ctx.player;
@@ -75,6 +81,18 @@ export class Npcs {
     }
     if (ctx.others) playerObs.push(...ctx.others); // other human players (multiplayer)
     obs.push(...playerObs);
+
+    // traffic makes way for ambulances: anyone close ahead in the same direction pulls right and slows
+    for (const v of this.vehicles) v.yielding = false;
+    for (const a of this.vehicles) {
+      if (!a.active || !a.K.siren) continue;
+      const fx = Math.sin(a.heading), fz = Math.cos(a.heading);
+      for (const v of this.vehicles) {
+        if (v === a || !v.active) continue;
+        const dx = v.x - a.x, dz = v.z - a.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+        if (along > 0 && along < N.yieldTo.look && side < 3 && Math.sin(v.heading) * fx + Math.cos(v.heading) * fz > 0.6) v.yielding = true;
+      }
+    }
 
     // vehicles
     let spawned = 0;
@@ -91,7 +109,7 @@ export class Npcs {
     // people
     const movers = [];
     for (const v of this.vehicles) if (v.active) movers.push({ x: v.x, z: v.z, speed: v.v, half: v.halfLen, waited: v.stuckT });
-    if (ctx.car) movers.push({ x: ctx.car.pos.x, z: ctx.car.pos.z, speed: Math.abs(ctx.car.speed), half: CONFIG.car.size.length / 2 });
+    for (const car of fleet) movers.push({ x: car.pos.x, z: car.pos.z, speed: Math.abs(car.speed), half: car.C.size.length / 2 });
     const pctx = { vehicles: movers, world: this.world };
     let pspawned = 0;
     for (const p of this.people) {
@@ -148,8 +166,9 @@ export class Npcs {
   spawnVehicle(v, ctx) {
     const N = CONFIG.npc, net = this.road;
     const [rmin, rmax] = this.first ? [12, N.vehicleSpawn[1]] : N.vehicleSpawn;
-    for (let t = 0; t < 25; t++) {
+    for (let t = 0; t < (v.K.mainStreets ? 60 : 25); t++) {
       const lane = net.lanes[pick(this.laneCum, Math.random() * net.totalLength)];
+      if (v.K.mainStreets && !lane.main) continue; // colectivos start on their main streets
       const along = Math.random() * lane.len;
       const p = {};
       // raw lane point: good enough to test the spot
@@ -161,12 +180,13 @@ export class Npcs {
       if (d < rmin || d > rmax) continue;
       if (!this.first && this.visible(p.x, p.z, 4)) continue;
       if (this.vehicles.some((o) => o !== v && o.active && dist(o, p) < 14)) continue;
-      if (ctx.car && dist(ctx.car.pos, p) < 10) continue;
+      if ((ctx.fleet || []).some((car) => dist(car.pos, p) < 12)) continue;
       const trim = Math.min(net.trim(lane.from), lane.len * 0.4);
       v.release(net);
       v.spawn(net, lane, along - trim);
       this.meshes[v.kind].setColor(v.slot, v.color);
-      if (v.rider !== undefined) this.peopleMeshes.setColors(v.rider, riderColors());
+      v.driverColors = riderColors();
+      if (v.rider !== undefined) this.peopleMeshes.setColors(v.rider, v.driverColors);
       return true;
     }
     return false;
@@ -191,6 +211,40 @@ export class Npcs {
     return false;
   }
 
+  // ------------------------------------------------------------ taking vehicles
+  // the traffic vehicle you could take from (x, z): close enough to its body and slow enough
+  takeable(x, z) {
+    const D = CONFIG.drive;
+    let best = null, bd = Infinity;
+    for (const v of this.vehicles) {
+      if (!v.active || v.v > D.takeMaxSpeed || Math.abs(v.x - x) > 12 || Math.abs(v.z - z) > 12) continue;
+      for (const c of v.circles) {
+        const d = Math.hypot(c.x - x, c.z - z) - c.r;
+        if (d < D.enterReach && d < bd) { bd = d; best = v; }
+      }
+    }
+    return best;
+  }
+
+  // you take vehicle v: it leaves the traffic (to come back elsewhere later, out of sight), and its driver
+  // jumps out and runs away from (px, pz). Returns what you now drive: {kind, paint, x, z, heading, speed}
+  take(v, px, pz) {
+    const out = { kind: v.kind, paint: v.color, x: v.x, z: v.z, heading: v.heading, speed: v.v };
+    v.release(this.road);
+    v.active = false;
+    v.stuckT = 0;
+    if (this.walk && this.people.length) {
+      // the driver: reuse the free or farthest pedestrian slot
+      const free = this.people.find((p) => !p.active) ||
+        this.people.reduce((a, b) => (dist(a.pos, { x: px, z: pz }) > dist(b.pos, { x: px, z: pz }) ? a : b));
+      const lx = Math.cos(v.heading), lz = -Math.sin(v.heading); // driver's (left) side
+      const side = TWO_WHEEL.has(v.kind) ? 0.6 : v.K.width / 2 + 0.5;
+      free.flee(this.walk, v.x + lx * side, v.z + lz * side, px, pz, v.driverColors || riderColors(), this.world);
+      this.peopleMeshes.setColors(free.slot, free.colors);
+    }
+    return out;
+  }
+
   // circles the player (or the player's car) must not walk/drive through
   circlesNear(x, z, radius, withPeople = true) {
     const out = [];
@@ -210,6 +264,7 @@ export class Npcs {
   draw() {
     const P = CONFIG.npc.people, sh = this.shadows, pm = this.peopleMeshes;
     sh.begin();
+    let sirens = 0;
     for (const kind of KINDS) {
       const meshes = this.meshes[kind];
       for (const v of this.vehicles) {
@@ -222,6 +277,7 @@ export class Npcs {
         _e.set(0, v.heading, v.roll);
         _m.compose(_v.set(v.x, v.y, v.z), _q.setFromEuler(_e), ONE);
         meshes.setMatrix(v.slot, _m);
+        if (v.K.siren) this.sirens.set(sirens++, _m, sirenPhase(this.time, v.slot * 0.37));
         sh.push(v.x, v.y, v.z, v.heading, v.K.width * 0.62, v.K.length * 0.55);
         if (v.rider !== undefined) {
           const S = SEATS[kind];
@@ -242,11 +298,15 @@ export class Npcs {
       if (kb.tilt) _m.multiply(_m2.makeTranslation(0, piv, 0)).multiply(_m3.makeRotationX(kb.tilt)).multiply(_m2.makeTranslation(0, -piv, 0));
       _m.scale(_v.set(p.scale, p.scale, p.scale));
       const sw = Math.sin(p.phase) * swing * p.swing;
-      pm.set(p.slot, _m, kb.active ? kb.pose(_pose) : { legL: sw, legR: -sw, armL: -sw * 0.8, armR: sw * 0.8, lean: 0 });
+      const pose = kb.active ? kb.pose(_pose)
+        : p.mode === 'flee' ? { legL: sw * 1.6, legR: -sw * 1.6, armL: -2.7 + Math.sin(p.phase * 2) * 0.4, armR: -2.7 - Math.sin(p.phase * 2) * 0.4, lean: 0.15 }
+        : { legL: sw, legR: -sw, armL: -sw * 0.8, armR: sw * 0.8, lean: 0 };
+      pm.set(p.slot, _m, pose);
       sh.push(p.pos.x, p.y, p.pos.z, 0, 0.42 * p.scale, 0.42 * p.scale);
     }
     pm.finish(pm.count);
     sh.finish();
+    this.sirens.finish(sirens);
   }
 }
 

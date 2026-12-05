@@ -6,6 +6,8 @@ import { Character } from '../player/character.js';
 import { CarModel } from '../vehicle/carModel.js';
 import { resolveLook } from '../player/look.js';
 import { poseBody } from '../player/player.js';
+import { vehicleModel, sirenPhase, SEATS, PERSON_HIP } from '../npc/models.js';
+import { driveSpec } from '../vehicle/car.js';
 
 export class Remotes {
   constructor(scene) {
@@ -45,14 +47,19 @@ export class Remotes {
   }
 }
 
+// vehicle kinds and paint colors travel as indices into these lists (same on every device)
+export const VEHICLE_KINDS = ['own', ...Object.keys(CONFIG.npc.kinds)];
+const PAINTS = [...new Set([CONFIG.car.color, ...CONFIG.avatar.carColors, ...Object.values(CONFIG.npc.kinds).flatMap((k) => k.colors)])];
+export function paintIndex(hex) { return Math.max(0, PAINTS.indexOf(hex)); }
+
 class RemotePlayer {
   constructor(p) {
     this.id = p.id;
     this.name = p.name;
     this.group = new THREE.Group();
     this.character = new Character(p.look);
-    this.car = new CarModel(resolveLook(p.look).car);
-    this.group.add(this.character.group, this.car.group);
+    this.ownPaint = paintIndex(resolveLook(p.look).car);
+    this.group.add(this.character.group);
     this.label = makeLabel(p.name);
     this.group.add(this.label);
     this.group.visible = false; // until the first snapshot
@@ -60,6 +67,25 @@ class RemotePlayer {
     this.ready = false;
     this.circles = [];
     this.prevPos = null;
+    this.vehicle = null; // {kind, paint, group, body?, model?, spec}
+    this.setVehicle(0, this.ownPaint);
+  }
+
+  // what they drive (or their own parked car): rebuilt when it changes
+  setVehicle(kindIdx, paintIdx) {
+    const kind = VEHICLE_KINDS[Math.max(0, Math.min(VEHICLE_KINDS.length - 1, Math.round(kindIdx)))];
+    const paint = PAINTS[Math.max(0, Math.min(PAINTS.length - 1, Math.round(paintIdx)))];
+    if (this.vehicle && this.vehicle.kind === kind && this.vehicle.paint === paint) return;
+    if (this.vehicle) {
+      if (this.character.group.parent !== this.group) this.group.add(this.character.group);
+      this.group.remove(this.vehicle.group);
+      disposeTree(this.vehicle.group);
+    }
+    const v = { kind, paint, spec: driveSpec(kind) };
+    if (kind === 'own') { v.model = new CarModel(paint); v.group = v.model.group; }
+    else { v.group = new THREE.Group(); v.body = vehicleModel(kind, paint); v.group.add(v.body); }
+    this.group.add(v.group);
+    this.vehicle = v;
   }
 
   push(d) {
@@ -78,55 +104,91 @@ class RemotePlayer {
     }
     if (!b) b = a;
     while (this.snaps.length > 2 && this.snaps[1].t <= t) this.snaps.shift();
+    if (a.d[16] !== b.d[16] || a.d[17] !== b.d[17]) a = b; // switched vehicles: don't blend two different ones
     const k = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 1;
     const A = a.d, B = b.d;
     const L = (i) => A[i] + (B[i] - A[i]) * k;
     const ang = (i) => A[i] + wrap(B[i] - A[i]) * k;
     const driving = B[0] === 1;
+    this.setVehicle(B[16], B[17]);
+    const V = this.vehicle, spec = V.spec;
 
-    // car (always shown: parked or driven)
-    const cg = this.car.group;
-    cg.position.set(L(6), L(7), L(8));
-    cg.rotation.y = ang(9);
-    this.car.pose(dt, L(12), L(13), L(10), L(11), 0);
+    // vehicle (always shown: their parked car, or what they drive)
+    const vg = V.group;
+    vg.position.set(L(6), L(7), L(8));
+    vg.rotation.y = ang(9);
+    if (V.model) V.model.pose(dt, L(12), L(13), L(10), L(11), 0);
+    else {
+      let lean = 0;
+      if (spec.twoWheel) { // lean from speed and steering, as when driving it yourself
+        const yawRate = (L(13) * Math.tan(L(12))) / spec.wheelbase;
+        lean = -Math.max(-0.5, Math.min(0.5, Math.atan((L(13) * yawRate) / 9.8)));
+      }
+      V.body.rotation.set(-L(10), 0, L(11) + lean);
+      const siren = V.body.userData.siren;
+      if (siren) { const ph = sirenPhase(now); siren.forEach((m, i) => { m.visible = ph === i; }); }
+    }
 
-    // character
-    const ch = this.character.group;
-    ch.visible = !driving;
+    // character: walking, knocked over, riding a moto/bike, or hidden inside a car
+    const ch = this.character, riding = driving && spec.twoWheel;
+    if (riding) {
+      if (ch.group.parent !== V.body) {
+        V.body.add(ch.group);
+        const S = SEATS[V.kind];
+        ch.group.position.set(0, S.y - PERSON_HIP * ch.scale, S.z);
+        ch.group.rotation.set(0, 0, 0);
+        ch.tumble.position.set(0, 0, 0); ch.tumble.rotation.set(0, 0, 0);
+        ch.shadow.visible = false;
+      }
+      this.pedal = (this.pedal || 0) + (Math.abs(L(13)) * dt / 4.5) * Math.PI * 2;
+      ch.setPose(V.kind === 'moto' ? { legL: -0.8, legR: -0.8, armL: -1.1, armR: -1.1 }
+        : { legL: -1.05 + 0.45 * Math.sin(this.pedal), legR: -1.05 - 0.45 * Math.sin(this.pedal), armL: -1.0, armR: -1.0 });
+      ch.rig.rotation.x = SEATS[V.kind].lean;
+    } else if (ch.group.parent !== this.group) {
+      this.group.add(ch.group);
+      ch.shadow.visible = true;
+      ch.setPose(null);
+      ch.rig.rotation.x = 0;
+    }
+    ch.group.visible = !driving || riding;
     if (!driving) {
       const x = L(1), z = L(3);
       // knocked over: tilt and lift come straight from the newest snapshot (tumbling can't be interpolated)
       const kb = { tilt: B[14], lift: B[15], air: 0 };
-      poseBody(this.character, x, L(2), z, kb.tilt ? B[4] : ang(4), kb);
+      poseBody(ch, x, L(2), z, kb.tilt ? B[4] : ang(4), kb);
       const moved = this.prevPos ? Math.hypot(x - this.prevPos.x, z - this.prevPos.z) : 0;
-      if (kb.tilt || kb.lift) this.character.setPose({ armL: -2.6, armR: -2.6, legL: 0.5, legR: -0.5 });
-      else this.character.animate(dt, dt > 0 ? moved / dt : 0, moved);
+      if (kb.tilt || kb.lift) ch.setPose({ armL: -2.6, armR: -2.6, legL: 0.5, legR: -0.5 });
+      else ch.animate(dt, dt > 0 ? moved / dt : 0, moved);
       this.prevPos = { x, z };
     } else this.prevPos = null;
 
-    // label above the head, or above the car roof
-    const lp = driving ? cg.position : { x: L(1), y: L(2), z: L(3) };
-    this.label.position.set(lp.x, lp.y + (driving ? CONFIG.car.size.height + 0.7 : CONFIG.net.labelHeight), lp.z);
+    // label above the head, or above the vehicle
+    const lp = driving ? vg.position : { x: L(1), y: L(2), z: L(3) };
+    this.label.position.set(lp.x, lp.y + (driving ? spec.size.height + (riding ? 1.2 : 0.7) : CONFIG.net.labelHeight), lp.z);
 
     // collision circles
-    const C = CONFIG.car, f = { x: Math.sin(cg.rotation.y), z: Math.cos(cg.rotation.y) };
-    const speed = Math.abs(L(13));
-    const sv = L(13); // signed speed along the heading
-    this.circles = C.collisionCircles.map((o) => ({
-      x: cg.position.x + f.x * o, z: cg.position.z + f.z * o, r: C.collisionRadius, owner: this, type: 'player', speed,
+    const f = { x: Math.sin(vg.rotation.y), z: Math.cos(vg.rotation.y) };
+    const sv = L(13), speed = Math.abs(sv); // signed speed along the heading
+    this.circles = spec.collisionCircles.map((o) => ({
+      x: vg.position.x + f.x * o, z: vg.position.z + f.z * o, r: spec.collisionRadius, owner: this, type: 'player', speed,
       vx: f.x * sv, vz: f.z * sv,
     }));
-    if (!driving) this.circles.push({ x: ch.position.x, z: ch.position.z, r: CONFIG.player.radius, owner: this, type: 'player', speed: Math.abs(L(5)) });
+    if (!driving) this.circles.push({ x: L(1), z: L(3), r: CONFIG.player.radius, owner: this, type: 'player', speed: Math.abs(L(5)) });
     this.ready = true;
     this.group.visible = true;
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      o.geometry?.dispose();
-      if (o.material) { o.material.map?.dispose(); o.material.dispose(); }
-    });
+    disposeTree(this.group);
   }
+}
+
+// dispose meshes, except geometry shared between vehicles (see vehicleModel)
+function disposeTree(root) {
+  root.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    if (o.material) { o.material.map?.dispose(); o.material.dispose(); }
+  });
 }
 
 function wrap(a) {

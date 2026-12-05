@@ -16,15 +16,16 @@ export class ChaseCam {
 
   // start right behind the car (or keep the current view direction, e.g. when getting in)
   reset(car, fromYaw = null) {
+    this.carDist = car.C?.cam?.distance;
     this.yaw = car.heading + Math.PI;
     this.offsetYaw = fromYaw === null ? 0 : Math.atan2(Math.sin(fromYaw - this.yaw), Math.cos(fromYaw - this.yaw));
     this.offsetPitch = 0;
     this.idle = 0;
-    this.dist = CONFIG.chaseCam.distance;
+    this.dist = this.carDist ?? CONFIG.chaseCam.distance;
   }
 
   update(dt, input, car) {
-    const C = CONFIG.chaseCam;
+    const C = car.C?.cam ? { ...CONFIG.chaseCam, ...car.C.cam } : CONFIG.chaseCam; // per-vehicle distance/height
     const looking = Math.abs(input.yaw) + Math.abs(input.pitch) > 1e-6;
     this.idle = looking ? 0 : this.idle + dt;
     this.offsetYaw += input.yaw;
@@ -63,7 +64,7 @@ export class ChaseCam {
     const f = car.fwd();
     this.camera.lookAt(pivot.x + f.x * ahead, pivot.y, pivot.z + f.z * ahead);
 
-    const fov = THREE.MathUtils.lerp(C.fovMin, C.fovMax, Math.min(Math.abs(car.speed) / CONFIG.car.topSpeed, 1));
+    const fov = THREE.MathUtils.lerp(C.fovMin, C.fovMax, Math.min(Math.abs(car.speed) / (car.C?.topSpeed || CONFIG.car.topSpeed), 1));
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

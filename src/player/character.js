@@ -94,6 +94,7 @@ export class Character {
     );
     shadow.position.y = 0.01;
     this.group.add(shadow);
+    this.shadow = shadow;
 
     this.phase = 0;
     this.amount = 0; // 0 idle .. 1 full swing

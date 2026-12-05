@@ -31,6 +31,10 @@ export class Vehicle {
     this.v = this.laneSpeed(lane) * 0.7;
     this.shift = 0; this.shiftTarget = 0; this.passT = 0; this.passObs = null;
     this.stuckT = 0;
+    this.stop = null; // pulling over: {dist (m left to the stop), hold (s)}
+    this.odo = 0;
+    this.nextStop = K.stops ? rand(K.stops.every) : Infinity;
+    this.yielding = false;
     this.color = K.colors[Math.floor(Math.random() * K.colors.length)];
     this.active = true;
     this.ensureAhead();
@@ -81,7 +85,8 @@ export class Vehicle {
     const weights = opts.map((m) => {
       const dout = Math.atan2(m.pts[1][0] - m.pts[0][0], m.pts[1][1] - m.pts[0][1]);
       const turn = Math.abs(Math.atan2(Math.sin(dout - din), Math.cos(dout - din)));
-      return turn < 0.5 ? CONFIG.npc.straightBias : 1;
+      const w = turn < 0.5 ? CONFIG.npc.straightBias : 1;
+      return this.K.mainStreets && m.main ? w * CONFIG.npc.mainStreetBias : w;
     });
     let r = Math.random() * weights.reduce((s, w) => s + w, 0);
     for (let i = 0; i < opts.length; i++) if ((r -= weights[i]) <= 0) return opts[i];
@@ -128,6 +133,8 @@ export class Vehicle {
       const g = hit.gap - N.followGap;
       target = Math.min(target, g <= 0 ? 0 : Math.sqrt(2 * K.decel * g));
     }
+    target = Math.min(target, this.stopping(dt));
+    if (this.yielding) target = Math.min(target, N.yieldTo.speed);
     this.squeeze(dt, hit, obstacles);
 
     // speed
@@ -199,14 +206,63 @@ export class Vehicle {
   }
 
   // stopped behind the player's car/the player for a while: shift sideways to get past it
+  // bus stops, taxis picking someone up, garbage pickups: pull over for a while (returns the speed limit)
+  stopping(dt) {
+    const K = this.K, N = CONFIG.npc;
+    if (!K.stops) return Infinity;
+    this.odo += this.v * dt;
+    const p = this.pieces[this.pieceIndex()];
+    if (!this.stop && this.odo > this.nextStop && p.lane) {
+      const left = this.distanceToPieceEnd();
+      const brake = (this.v * this.v) / (2 * K.decel) + 3;
+      if (left > brake + this.halfLen + 4) this.stop = { dist: brake, hold: rand(K.stops.time) };
+    }
+    if (!this.stop) return Infinity;
+    this.stop.dist -= this.v * dt;
+    if (this.stop.dist > 0.2) {
+      this.shiftTarget = -this.curbRoom(); // ease toward the curb
+      return Math.sqrt(2 * K.decel * Math.max(0, this.stop.dist));
+    }
+    this.stop.hold -= dt;
+    if (this.stop.hold <= 0) { // done: back into the lane
+      this.stop = null;
+      this.odo = 0;
+      this.nextStop = rand(K.stops.every);
+      if (!this.passObs) this.shiftTarget = 0;
+      return Infinity;
+    }
+    return 0;
+  }
+
+  get holding() { return !!this.stop && this.stop.dist <= 0.2; }
+
+  distanceToPieceEnd() {
+    let s = this.s, i = 0;
+    while (s > this.pieces[i].len && i < this.pieces.length - 1) { s -= this.pieces[i].len; i++; }
+    return this.pieces[i].len - s;
+  }
+
+  // how far right we can go before touching the curb
+  curbRoom() {
+    const p = this.pieces[this.pieceIndex()];
+    if (!p.lane) return 0;
+    return Math.max(0, p.lane.w / 2 - CONFIG.npc.curbClear * 0.5 - this.K.width / 2 - this.net.offset(p.lane, this.K));
+  }
+
   squeeze(dt, hit, obstacles) {
     const N = CONFIG.npc;
-    const blockedByPlayer = hit && hit.obs.type === 'player' && hit.obs.speed < 0.5 && this.v < 0.5;
-    this.passT = blockedByPlayer ? this.passT + dt : Math.max(0, this.passT - dt);
-    if (blockedByPlayer && this.passT > N.passAfter) {
+    // pass: the player's car/the player standing in the way, a bus at its stop, or (ambulance) anyone making way
+    const o = hit?.obs.owner;
+    const passable = hit && this.v < (this.K.siren ? N.yieldTo.speed + 0.5 : 0.5) && (
+      (hit.obs.type === 'player' && hit.obs.speed < 0.5) ||
+      (hit.obs.type === 'npc' && (o.holding || (this.K.siren && o.yielding))));
+    this.passT = passable ? this.passT + dt : Math.max(0, this.passT - dt);
+    if (this.yielding && !this.passObs && !this.stop) this.shiftTarget = -this.curbRoom();
+    else if (!this.yielding && !this.passObs && !this.stop && this.shiftTarget < 0) this.shiftTarget = 0;
+    if (passable && this.passT > (this.K.siren ? 0.3 : N.passAfter)) {
       // pass on the left (+), or on the right (-) if there's room; two-wheelers may swing out into the lane
       const need = this.K.width / 2 + hit.obs.r + 0.3;
-      const maxLeft = N.passMaxShift + this.K.laneShift;
+      const maxLeft = (hit.obs.type === 'npc' ? N.passMaxShiftWide : N.passMaxShift) + this.K.laneShift;
       const options = [hit.lat + need, hit.lat - need].filter((sh) => sh <= maxLeft && sh >= -0.6);
       if (options.length) {
         this.shiftTarget = options.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
@@ -218,7 +274,7 @@ export class Vehicle {
       const along = (this.passObs.x - this.x) * _p.dx + (this.passObs.z - this.z) * _p.dz;
       if (along < -this.halfLen - 2.5 || Math.hypot(this.passObs.x - this.x, this.passObs.z - this.z) > 25) {
         this.passObs = null;
-        this.shiftTarget = 0;
+        this.shiftTarget = this.yielding || this.stop ? -this.curbRoom() : 0;
       }
     }
     const rate = 1.0 * dt;
@@ -272,4 +328,8 @@ export class Vehicle {
       c.x = this.x + fx * o; c.z = this.z + fz * o; c.speed = this.v; c.vx = fx * this.v; c.vz = fz * this.v;
     });
   }
+}
+
+function rand([a, b]) {
+  return a + Math.random() * (b - a);
 }

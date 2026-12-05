@@ -13,6 +13,8 @@ import { Npcs } from './npc/npcs.js';
 import { Lobby, loadSaved } from './ui/lobby.js';
 import { Remotes } from './net/remotes.js';
 import { resolveLook } from './player/look.js';
+import { SEATS, PERSON_HIP } from './npc/models.js';
+import { VEHICLE_KINDS, paintIndex } from './net/remotes.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 const R = CONFIG.render;
@@ -79,38 +81,114 @@ function fade(swap) {
   }, half);
 }
 
-function nearCar() {
-  const d = car.doorPosition();
-  return Math.hypot(player.pos.x - d.x, player.pos.z - d.z) <= CONFIG.car.enterDistance;
+// ---------------------------------------------------------------- vehicles: yours, borrowed ones, traffic
+// fleet: every vehicle that is "yours": your own car plus the ones you took (parked where you left them)
+let fleet = [], vehicle = null; // vehicle: the one you're driving
+
+// what you'd get into from where you stand: one of yours, or a traffic vehicle
+function enterTarget() {
+  let best = null, bd = Infinity;
+  for (const v of fleet) {
+    const d = Math.hypot(v.pos.x - player.pos.x, v.pos.z - player.pos.z);
+    if (d < bd && v.reachable(player.pos.x, player.pos.z)) { bd = d; best = { car: v }; }
+  }
+  if (!best && npcs) {
+    const v = npcs.takeable(player.pos.x, player.pos.z);
+    if (v) best = { npc: v };
+  }
+  return best;
 }
 
-function enterCar() {
+function enterVehicle(target) {
+  if (target.npc) {
+    // take it: the driver jumps out and runs off; the vehicle becomes yours
+    const t = npcs.take(target.npc, player.pos.x, player.pos.z);
+    const v = new Car(world_, cityData, { kind: t.kind, paint: t.paint, at: t });
+    scene.add(v.object);
+    fleet.push(v);
+    target = { car: v };
+  }
   fade(() => {
-    player.object.visible = false;
-    chasecam.reset(car, followcam.yaw);
+    vehicle = target.car;
+    if (vehicle.twoWheel) mount(vehicle);
+    else player.object.visible = false;
+    chasecam.reset(vehicle, followcam.yaw);
     setState('driving');
   });
 }
 
-function exitCar() {
-  if (Math.abs(car.speed) > CONFIG.car.exitMaxSpeed) { toast('Frená para bajar'); return; }
-  const p = car.exitPoint(CONFIG.player.radius);
+function exitVehicle() {
+  if (Math.abs(vehicle.speed) > vehicle.C.exitMaxSpeed) { toast('Frená para bajar'); return; }
+  const p = vehicle.exitPoint(CONFIG.player.radius);
   if (!p) { toast('No hay lugar para bajar'); return; }
   fade(() => {
-    // face away from the car, camera keeps looking the way it was
-    const l = car.left();
-    const side = Math.sign((p.x - car.pos.x) * l.x + (p.z - car.pos.z) * l.z) || 1;
+    const v = vehicle;
+    if (v.twoWheel) dismount();
+    // face away from the vehicle, camera keeps looking the way it was
+    const l = v.left();
+    const side = Math.sign((p.x - v.pos.x) * l.x + (p.z - v.pos.z) * l.z) || 1;
     player.placeAt(p.x, p.z, Math.atan2(l.x * side, l.z * side));
     player.object.visible = true;
     followcam.yaw = chasecam.yaw + chasecam.offsetYaw;
     camera.fov = CONFIG.render.fov;
     camera.updateProjectionMatrix();
+    vehicle = null;
     setState('onFoot');
   });
 }
 
+// on a moto or bike you're visible, sitting on it (the character rides along inside the vehicle's model)
+function mount(v) {
+  const ch = player.character, S = SEATS[v.kind];
+  v.body.add(ch.group);
+  ch.group.position.set(0, S.y - PERSON_HIP * ch.scale, S.z);
+  ch.group.rotation.set(0, 0, 0);
+  ch.tumble.position.set(0, 0, 0);
+  ch.tumble.rotation.set(0, 0, 0);
+  ch.shadow.visible = false;
+  ch.rig.rotation.x = S.lean;
+  player.object.visible = true;
+}
+
+function ridePose(v, dt) {
+  const ch = player.character;
+  if (v.kind === 'moto') ch.setPose({ legL: -0.8, legR: -0.8, armL: -1.1, armR: -1.1 });
+  else {
+    v.pedal = (v.pedal || 0) + (Math.abs(v.speed) * dt / 4.5) * Math.PI * 2;
+    ch.setPose({ legL: -1.05 + 0.45 * Math.sin(v.pedal), legR: -1.05 - 0.45 * Math.sin(v.pedal), armL: -1.0, armR: -1.0 });
+  }
+  ch.rig.rotation.x = SEATS[v.kind].lean;
+}
+
+function dismount() {
+  const ch = player.character;
+  scene.add(ch.group);
+  ch.shadow.visible = true;
+  ch.setPose(null);
+  ch.rig.rotation.x = 0;
+}
+
+// keep only the last few borrowed vehicles; older ones leave (when you're not looking)
+function trimBorrowed() {
+  const borrowed = fleet.filter((v) => v !== car && v !== vehicle);
+  if (borrowed.length <= CONFIG.drive.maxBorrowed) return;
+  const old = borrowed[0];
+  if (npcs && npcs.visible(old.pos.x, old.pos.z, 6)) return;
+  scene.remove(old.object);
+  old.dispose();
+  fleet = fleet.filter((v) => v !== old);
+}
+
+// circles of all your vehicles except `but`
+function fleetCircles(but) {
+  const out = [];
+  for (const v of fleet) if (v !== but) out.push(...v.circles());
+  return out;
+}
+
 // ---------------------------------------------------------------- boot: lobby (city loads meanwhile), then the game
 let net = null, remotes = null, sendTimer = 0;
+let world_ = null, cityData = null;
 const roomEl = document.getElementById('room');
 
 async function boot() {
@@ -133,8 +211,10 @@ async function boot() {
     player = new Player(world, S, facing, choice.look);
     scene.add(player.object);
     followcam = new FollowCam(camera, world, facing + Math.PI);
+    world_ = world; cityData = city;
     car = new Car(world, city, { paint: resolveLook(choice.look).car, slot });
     scene.add(car.object);
+    fleet = [car];
     chasecam = new ChaseCam(camera, world);
     if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
       npcs = new Npcs(city, world);
@@ -143,6 +223,7 @@ async function boot() {
     if (net) startMultiplayer();
     if (params.has('debug') && params.has('drive')) { // debug: start in the car
       player.object.visible = false;
+      vehicle = car;
       chasecam.reset(car);
       setState('driving');
     }
@@ -193,7 +274,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes, player: () => player, car: () => car, npcs: () => npcs }; // console inspection
+if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -208,12 +289,13 @@ function sendState(dt) {
   if (sendTimer < 1 / CONFIG.net.sendHz) return;
   sendTimer = 0;
   const r = (v) => Math.round(v * 100) / 100;
-  const p = player, c = car;
+  const p = player, c = vehicle || car;
   net.sendState([
     state === 'driving' ? 1 : 0,
     r(p.pos.x), r(p.y + p.air), r(p.pos.z), r(p.heading), r(Math.hypot(p.vel.x, p.vel.z)),
     r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
     r(p.tilt), r(p.lift), // tumbling after being hit by a car
+    VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
   ]);
 }
 
@@ -235,25 +317,29 @@ renderer.setAnimationLoop(() => {
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
     const humans = remotes ? remotes.circles() : [];
-    npcs?.update(dt, { focus: player.pos, camera, car, player, others: humans });
+    npcs?.update(dt, { focus: player.pos, camera, fleet, player, others: humans });
     const others = npcs ? npcs.circlesNear(player.pos.x, player.pos.z, 6) : [];
     if (!player.knocked) hitByVehicle([...others, ...humans]);
-    player.update(dt, inp, followcam.yaw, [...car.circles(), ...others, ...humans]);
-    car.update(dt, null);
-    const near = nearCar();
-    document.body.classList.toggle('near-car', near);
-    if (inp.interact && near && !switching && !player.knocked) enterCar();
+    player.update(dt, inp, followcam.yaw, [...fleetCircles(null), ...others, ...humans]);
+    for (const v of fleet) v.update(dt, null);
+    const target = player.knocked ? null : enterTarget();
+    document.body.classList.toggle('near-car', !!target);
+    if (inp.interact && target && !switching) enterVehicle(target);
     if (!switching) player.object.visible = !followcam.update(dt, inp, player.position);
-  } else if (car && state === 'driving') {
+    trimBorrowed();
+  } else if (vehicle && state === 'driving') {
     const F = CONFIG.chaseCam;
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
     const humans = remotes ? remotes.circles() : [];
-    npcs?.update(dt, { focus: car.pos, camera, car, player: null, others: humans });
-    car.update(dt, switching ? null : inp, [...(npcs ? npcs.circlesNear(car.pos.x, car.pos.z, 8, false) : []), ...humans]);
-    if (inp.reset && !switching) car.reset();
-    if (inp.interact && !switching) exitCar();
-    chasecam.update(dt, inp, car);
+    npcs?.update(dt, { focus: vehicle.pos, camera, fleet, player: null, others: humans });
+    const dyn = [...(npcs ? npcs.circlesNear(vehicle.pos.x, vehicle.pos.z, 14, false) : []), ...humans, ...fleetCircles(vehicle)];
+    vehicle.update(dt, switching ? null : inp, dyn);
+    for (const v of fleet) if (v !== vehicle) v.update(dt, null);
+    if (vehicle.twoWheel) ridePose(vehicle, dt);
+    if (inp.reset && !switching) vehicle.reset();
+    if (inp.interact && !switching) exitVehicle();
+    chasecam.update(dt, inp, vehicle);
   }
   if (player) sendState(dt);
   sky.position.copy(camera.position);

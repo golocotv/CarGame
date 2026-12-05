@@ -47,6 +47,44 @@ export class Pedestrian {
     this.sync(0);
   }
 
+  // the driver you took a vehicle from: jumps out at (x, z) and runs away from (ax, az) waving, then calms down
+  flee(net, x, z, ax, az, colors, world) {
+    const P = CONFIG.npc.people;
+    this.net = net;
+    this.pos.x = x; this.pos.z = z;
+    world.resolve(this.pos, this.circle.r);
+    this.prevX = this.pos.x; this.prevZ = this.pos.z;
+    this.y = world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
+    this.speed = P.walkSpeed[0] + Math.random() * (P.walkSpeed[1] - P.walkSpeed[0]);
+    this.scale = (P.height[0] + Math.random() * (P.height[1] - P.height[0])) / 1.75;
+    this.colors = colors;
+    this.kb = new Knockback();
+    this.idleT = 0; this.waitT = 0; this.stallT = 0;
+    const d = Math.hypot(x - ax, z - az) || 1;
+    this.fleeDir = { x: (x - ax) / d, z: (z - az) / d };
+    this.heading = Math.atan2(this.fleeDir.x, this.fleeDir.z);
+    this.fleeT = P.fleeTime;
+    this.mode = 'flee';
+    this.active = true;
+    this.circle.x = this.pos.x; this.circle.z = this.pos.z;
+  }
+
+  // done running: walk to the nearest sidewalk line and carry on
+  calmDown() {
+    let best = -1, bd = Infinity;
+    this.net.adj.forEach((list, i) => {
+      if (!list.length) return;
+      const n = this.net.nodes[i], d = (n.x - this.pos.x) ** 2 + (n.z - this.pos.z) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    });
+    const opts = this.net.adj[best].filter((e) => !e.crossing);
+    const e = (opts.length ? opts : this.net.adj[best])[0];
+    this.setEdge(e, best);
+    this.s = 0;
+    this.stallT = 0;
+    this.mode = e.crossing ? 'wait' : 'walk';
+  }
+
   setEdge(edge, from) {
     this.edge = edge;
     this.from = from;
@@ -75,6 +113,18 @@ export class Pedestrian {
     if (knocked) { // flying / lying / standing up
       if (m && (m.dx || m.dz)) ctx.world.move(this.pos, m.dx, m.dz, this.circle.r);
       if (!this.kb.active) this.rejoin();
+      return;
+    }
+    if (this.mode === 'flee') {
+      const run = CONFIG.npc.people.fleeSpeed;
+      ctx.world.move(this.pos, this.fleeDir.x * run * dt, this.fleeDir.z * run * dt, this.circle.r);
+      // bounced off a wall: turn a bit
+      if (Math.hypot(this.pos.x - before.x, this.pos.z - before.z) < run * dt * 0.3) {
+        const a = Math.atan2(this.fleeDir.x, this.fleeDir.z) + (Math.random() < 0.5 ? 1 : -1) * 0.8;
+        this.fleeDir = { x: Math.sin(a), z: Math.cos(a) };
+      }
+      this.fleeT -= dt;
+      if (this.fleeT <= 0) this.calmDown();
       return;
     }
     if (this.idleT > 0) {
@@ -167,7 +217,7 @@ export class Pedestrian {
     this.y += (g - this.y) * (1 - Math.exp(-14 * dt));
     const sp = this.moved / dt;
     if (this.kb.active) { this.swing = 0; return; }
-    if (sp > 0.15 && this.mode === 'walk' && this.idleT <= 0) {
+    if (sp > 0.15 && (this.mode === 'walk' || this.mode === 'flee') && this.idleT <= 0) {
       const target = Math.atan2(this.pos.x - this.prevX, this.pos.z - this.prevZ);
       this.heading += Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading)) * (1 - Math.exp(-8 * dt));
     } else if (this.mode === 'wait') {

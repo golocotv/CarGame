@@ -57,12 +57,12 @@ def road_graph(ways, P, nodes_ll, widths):
             if use[ids[k]] >= 2 or k == len(ids) - 1:
                 seg = ids[start:k + 1]
                 if all(inside(i) for i in seg) and seg[0] != seg[-1]:
-                    edges.append((seg[0], seg[-1], seg, w, fwd, bwd))
+                    edges.append((seg[0], seg[-1], seg, w, fwd, bwd, t["highway"]))
                 start = k
 
     # lanes = (edge index, +1 along / -1 against); transitions: end node -> any lane leaving it, no U-turn
     lanes = []
-    for ei, (a, b, seg, w, fwd, bwd) in enumerate(edges):
+    for ei, (a, b, seg, w, fwd, bwd, _) in enumerate(edges):
         if fwd:
             lanes.append((ei, 1))
         if bwd:
@@ -93,9 +93,9 @@ def road_graph(ways, P, nodes_ll, widths):
         return node_index[i]
 
     for ei, dirs in sorted(keep.items()):
-        a, b, seg, w, _, _ = edges[ei]
+        a, b, seg, w, _, _, kind = edges[ei]
         out_edges.append({
-            "a": nid(a), "b": nid(b), "w": w,
+            "a": nid(a), "b": nid(b), "w": w, "k": kind,
             "dir": ("f" if 1 in dirs else "") + ("b" if -1 in dirs else ""),
             "pts": [[_r(c) for c in P(i)] for i in seg],
         })

@@ -2,7 +2,7 @@
 // Roadways sit at street level; each block is a slab raised to curb height whose edge is the curb.
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { GeoBuilder, color, centroid } from './builder.js';
+import { GeoBuilder, color, centroid, pointInPoly } from './builder.js';
 
 // polygonOffset in depth units only (no slope factor), so layers never bleed through curbs at grazing angles.
 function layerMaterial(units, factor = 0) {
@@ -70,9 +70,15 @@ export function buildRoads(city) {
   const cSidewalk = color(P.sidewalk), cPlaza = color(P.plaza), cGrass = color(P.grass);
   const cCurb = color(P.curb), cPatio = color(P.patio);
 
+  // streets running through a park or inside a block (e.g. Parque Ameghino's inner streets) are drawn just
+  // above its grass/slab, not under it
+  const covers = [...city.areas.filter((a) => a.kind === 'grass').map((a) => a.pts), ...(city.blocks || []).map((b) => b.curb)];
+  const inPark = (s) => s.pts.filter((p) => covers.some((poly) => pointInPoly(p, poly))).length * 2 >= s.pts.length;
   for (const s of city.streets) {
-    if (isCobble(s)) ribbon(cobble, s.pts, s.w / 2, L.road, cCobble);
-    else ribbon(asphalt, s.pts, s.w / 2, L.road, cAsphalt);
+    const cob = isCobble(s);
+    // raised streets go in the paths layer: its depth offset beats the grass/patio offset at grazing angles
+    if (inPark(s)) ribbon(paths, s.pts, s.w / 2, L.overlay + CONFIG.ground.parkRoadLift, cob ? cCobble : cAsphalt);
+    else ribbon(cob ? cobble : asphalt, s.pts, s.w / 2, L.road, cob ? cCobble : cAsphalt);
   }
 
   for (const bl of city.blocks || []) {

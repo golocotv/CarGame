@@ -70,8 +70,9 @@ export class RoadNet {
       A.edges.add(ei); B.edges.add(ei);
       A.halfW = Math.max(A.halfW, e.w / 2); B.halfW = Math.max(B.halfW, e.w / 2);
       const oneway = e.dir.length === 1;
-      if (e.dir.includes('f')) this.lanes.push({ edge: ei, from: e.a, to: e.b, pts: e.pts, w: e.w, oneway });
-      if (e.dir.includes('b')) this.lanes.push({ edge: ei, from: e.b, to: e.a, pts: [...e.pts].reverse(), w: e.w, oneway });
+      const main = CONFIG.npc.mainStreetKinds.includes(e.k);
+      if (e.dir.includes('f')) this.lanes.push({ edge: ei, from: e.a, to: e.b, pts: e.pts, w: e.w, oneway, main });
+      if (e.dir.includes('b')) this.lanes.push({ edge: ei, from: e.b, to: e.a, pts: [...e.pts].reverse(), w: e.w, oneway, main });
     });
     for (const n of this.nodes) n.deg = n.edges.size;
     this.lanes.forEach((l, i) => {
