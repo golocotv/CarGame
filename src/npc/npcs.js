@@ -9,7 +9,8 @@ import { Pedestrian } from './pedestrians.js';
 import { VehicleMeshes, PeopleMeshes, Shadows, SEATS, PERSON_HIP } from './models.js';
 
 const KINDS = ['car', 'pickup', 'moto', 'bike'];
-const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _root = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4(), _root = new THREE.Matrix4();
+const _pose = {};
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _sphere = new THREE.Sphere();
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -66,7 +67,7 @@ export class Npcs {
     for (const p of this.people) if (p.active) obs.push(p.circle);
     const playerObs = [];
     if (ctx.car) {
-      for (const c of ctx.car.circles()) playerObs.push({ ...c, owner: ctx.car, type: 'player', speed: Math.abs(ctx.car.speed) });
+      for (const c of ctx.car.circles()) playerObs.push({ ...c, owner: ctx.car, type: 'player', speed: Math.abs(ctx.car.speed), vx: ctx.car.vel.x, vz: ctx.car.vel.z });
     }
     if (ctx.player) {
       const p = ctx.player;
@@ -107,23 +108,35 @@ export class Npcs {
       const p = act[i];
       for (let j = i + 1; j < act.length; j++) {
         const q = act[j];
+        if (p.knocked || q.knocked) continue;
         const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d2 = dx * dx + dz * dz, min = 2 * r + 0.1;
         if (d2 < min * min && d2 > 1e-8) {
           const d = Math.sqrt(d2), k = (min - d) / 2 / d;
           p.pos.x -= dx * k; p.pos.z -= dz * k; q.pos.x += dx * k; q.pos.z += dz * k;
         }
       }
-      for (const v of this.vehicles) {
-        if (!v.active || Math.abs(v.x - p.pos.x) > 4 || Math.abs(v.z - p.pos.z) > 4) continue;
-        for (const c of v.circles) pushCircle(p.pos, r, c);
+      if (!p.knocked) {
+        // a vehicle that touches us fast enough sends us flying; slower ones just push us aside
+        for (const v of this.vehicles) {
+          if (!v.active || Math.abs(v.x - p.pos.x) > 4 || Math.abs(v.z - p.pos.z) > 4) continue;
+          for (const c of v.circles) if (!this.bump(p, c, r)) pushCircle(p.pos, r, c);
+        }
+        for (const c of playerObs) if (!this.bump(p, c, r)) pushCircle(p.pos, r, c);
       }
-      for (const c of playerObs) pushCircle(p.pos, r, c);
       this.world.resolve(p.pos, r);
       p.ctxGround = this.world.groundAt(p.pos.x, p.pos.z, CONFIG.ground.layers.road);
       p.sync(dt);
     }
     this.first = false;
     this.draw();
+  }
+
+  // launch person p if circle c (a moving vehicle) overlaps it fast enough; true if launched
+  bump(p, c, r) {
+    if (!c.vx && !c.vz) return false;
+    const dx = p.pos.x - c.x, dz = p.pos.z - c.z;
+    if (dx * dx + dz * dz > (r + c.r + 0.05) ** 2) return false;
+    return p.hit(c.vx, c.vz, dx, dz);
   }
 
   visible(x, z, radius) {
@@ -224,9 +237,12 @@ export class Npcs {
     const swing = THREE.MathUtils.degToRad(P.swingDeg);
     for (const p of this.people) {
       if (!p.active) { pm.set(p.slot, HIDDEN, POSE0); continue; }
-      _m.makeRotationY(p.heading).scale(_v.set(p.scale, p.scale, p.scale)).setPosition(p.pos.x, p.y, p.pos.z);
+      const kb = p.kb, piv = CONFIG.knockback.pivot * p.scale;
+      _m.makeRotationY(p.heading).setPosition(p.pos.x, p.y + kb.air + kb.lift * p.scale, p.pos.z);
+      if (kb.tilt) _m.multiply(_m2.makeTranslation(0, piv, 0)).multiply(_m3.makeRotationX(kb.tilt)).multiply(_m2.makeTranslation(0, -piv, 0));
+      _m.scale(_v.set(p.scale, p.scale, p.scale));
       const sw = Math.sin(p.phase) * swing * p.swing;
-      pm.set(p.slot, _m, { legL: sw, legR: -sw, armL: -sw * 0.8, armR: sw * 0.8, lean: 0 });
+      pm.set(p.slot, _m, kb.active ? kb.pose(_pose) : { legL: sw, legR: -sw, armL: -sw * 0.8, armR: sw * 0.8, lean: 0 });
       sh.push(p.pos.x, p.y, p.pos.z, 0, 0.42 * p.scale, 0.42 * p.scale);
     }
     pm.finish(pm.count);

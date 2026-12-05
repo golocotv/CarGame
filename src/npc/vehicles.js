@@ -269,7 +269,7 @@ export class Vehicle {
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     this.K.circles.forEach((o, i) => {
       const c = this.circles[i];
-      c.x = this.x + fx * o; c.z = this.z + fz * o; c.speed = this.v;
+      c.x = this.x + fx * o; c.z = this.z + fz * o; c.speed = this.v; c.vx = fx * this.v; c.vz = fz * this.v;
     });
   }
 }

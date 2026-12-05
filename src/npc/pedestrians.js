@@ -1,6 +1,7 @@
 // NPC pedestrian: walks the sidewalk graph, crosses streets at corners when no vehicle is coming,
 // sometimes stands around. Moves with the same 2D collision as the player and yields to everyone.
 import { CONFIG } from '../config.js';
+import { Knockback } from '../player/knockback.js';
 
 export class Pedestrian {
   constructor(slot) {
@@ -12,6 +13,15 @@ export class Pedestrian {
     this.circle = { x: 0, z: 0, r: CONFIG.npc.people.radius, owner: this, type: 'ped', speed: 0 };
     this.phase = 0;
     this.swing = 0;
+    this.kb = new Knockback();
+  }
+
+  // a vehicle moving at (vx, vz) touched us at (dx, dz) away from its circle center
+  hit(vx, vz, dx, dz) {
+    if (!this.kb.launch(vx, vz, dx, dz)) return false;
+    this.heading = this.kb.heading;
+    this.idleT = 0;
+    return true;
   }
 
   spawn(net, edge, t, world) {
@@ -28,6 +38,7 @@ export class Pedestrian {
     this.idleT = Math.random() < P.idleFraction ? 15 + Math.random() * 45 : 0;
     if (this.idleT) this.lat = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.4);
     this.waitT = 0; this.stallT = 0; this.mode = 'walk';
+    this.kb = new Knockback();
     this.desired(this.pos);
     world.resolve(this.pos, this.circle.r);
     this.y = world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
@@ -59,6 +70,13 @@ export class Pedestrian {
     const P = CONFIG.npc.people;
     const before = { x: this.pos.x, z: this.pos.z };
     this.prevX = before.x; this.prevZ = before.z;
+    const knocked = this.kb.active;
+    const m = this.kb.update(dt); // (also counts down the cooldown)
+    if (knocked) { // flying / lying / standing up
+      if (m && (m.dx || m.dz)) ctx.world.move(this.pos, m.dx, m.dz, this.circle.r);
+      if (!this.kb.active) this.rejoin();
+      return;
+    }
     if (this.idleT > 0) {
       this.idleT -= dt;
       if (this.idleT <= 0) this.lat = (Math.random() - 0.5) * 1.0;
@@ -89,6 +107,16 @@ export class Pedestrian {
       }
     }
   }
+
+  // back on our feet: carry on from the nearest point of the line we were walking (we walk back to it)
+  rejoin() {
+    const A = this.net.nodes[this.from];
+    this.s = Math.max(0, Math.min(this.edge.len, (this.pos.x - A.x) * this.dir.x + (this.pos.z - A.z) * this.dir.z));
+    this.stallT = 0;
+    if (this.mode === 'wait') this.mode = 'walk';
+  }
+
+  get knocked() { return this.kb.active; }
 
   arrive() {
     this.s = this.edge.len;
@@ -138,6 +166,7 @@ export class Pedestrian {
     const g = this.ctxGround ?? this.y;
     this.y += (g - this.y) * (1 - Math.exp(-14 * dt));
     const sp = this.moved / dt;
+    if (this.kb.active) { this.swing = 0; return; }
     if (sp > 0.15 && this.mode === 'walk' && this.idleT <= 0) {
       const target = Math.atan2(this.pos.x - this.prevX, this.pos.z - this.prevZ);
       this.heading += Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading)) * (1 - Math.exp(-8 * dt));

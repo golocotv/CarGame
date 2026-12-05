@@ -373,6 +373,27 @@ export const CONFIG = {
     shadowOpacity: 0.28,
   },
 
+  // Hit by a car: fly, land, get up (src/player/knockback.js). Applies to pedestrians and players.
+  knockback: {
+    minSpeed: 2.5, // m/s (9 km/h): slower cars just push people aside
+    carry: 0.75, // share of the car's velocity the person flies with
+    push: 2.0, // m/s away from the car
+    up: 4.0, // m/s upward, plus upPerSpeed × car speed
+    upPerSpeed: 0.3,
+    maxUp: 10,
+    spin: 5, // rad/s tumbling, plus spinPerSpeed × car speed
+    spinPerSpeed: 0.35,
+    gravity: 9.8,
+    bounce: 0.35, // one small bounce on landing
+    minBounce: 2.5, // m/s falling speed needed to bounce
+    groundFriction: 5, // slide to a stop after landing (1/s)
+    downTime: 1.3, // s lying on the back
+    getUpTime: 0.8, // s standing up
+    lyingLift: -0.85, // m: lowers the turning point (≈1 m up) so a lying body rests on the ground
+    pivot: 1.0, // m above the feet the body tumbles around (for a 1.75 m person)
+    cooldown: 0.6, // s after getting up before the next launch
+  },
+
   // Lobby: what a player can pick. A look is stored/sent as indices into these lists.
   avatar: {
     skins: ['#EBC4A0', '#E0B08A', '#C68B5E', '#A9714A', '#8A5A3B', '#5E3B26'],
@@ -390,19 +411,21 @@ export const CONFIG = {
     storageKey: 'lujan.player',
   },
 
-  // Multiplayer (peer-to-peer through PeerJS; the room host relays everything)
+  // Multiplayer: rooms go through a public MQTT broker (src/net/net.js); the first one that answers is used
   net: {
+    brokers: ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'],
     maxPlayers: 8,
-    sendHz: 15, // state updates per second
-    interpDelay: 0.15, // s: remote players are shown this far in the past, interpolated
-    roomPrefix: 'lujan-plaza-belgrano-',
+    sendHz: 12, // state updates per second
+    interpDelay: 0.2, // s: remote players are shown this far in the past, interpolated
+    roomPrefix: 'lujan-plaza-belgrano/v1/',
     codeLetters: 'ABCDEFGHJKLMNPQRSTUVWXYZ', // no I/O (look like 1/0)
     codeLength: 5,
-    connectTimeoutMs: 12000,
-    timeoutS: 15, // s without hearing from a player (or the host) before they're dropped
+    connectTimeoutMs: 8000,
+    roomCheckMs: 2500, // wait this long for the room's marker before deciding it doesn't exist
     playerSpacing: 1.5, // m between spawn points
     carSpacing: 8, // m between players' parked cars along the street
     labelHeight: 2.15, // m above the ground (on foot)
+    timeoutS: 15, // s without hearing from a player (or the host) before they're dropped
   },
 
   ui: { fadeMs: 300, toastMs: 1600 },

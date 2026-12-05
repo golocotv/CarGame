@@ -1,181 +1,241 @@
-// Peer-to-peer rooms through PeerJS (vendor/peerjs.min.js, global `Peer`). Star layout: the host relays.
-// The room code is part of the host's peer id. Everything received from others is validated here.
+// Rooms through a public MQTT broker over WebSocket (src/net/mqtt.js). Every device only connects *out* to the
+// broker, so it works on any Wi-Fi or mobile network. The host keeps the player list; states go to everyone.
+// Anyone who knew a room code could read it (public broker): only nicknames, looks and positions are sent.
 //
-// Messages (JSON):
-//   client -> host : {t:'hello', name, look}            then {t:'s', d:[state]} at CONFIG.net.sendHz
-//   host -> client : {t:'welcome', you, players:[{id, name, look}]}, {t:'join', p}, {t:'leave', id},
-//                    {t:'s', id, d:[state]} (host's own and relayed), {t:'full'}
-// state: [mode (0 on foot, 1 driving), px, py, pz, heading, speed, cx, cy, cz, cheading, cpitch, croll, steer, cspeed]
+// Topics under <roomPrefix><CODE>/
+//   room   (retained) host is here: {v}. Host's last will clears it, so a vanished host closes the room.
+//   host   to the host: {t:'hello', nonce, name, look}, {t:'bye', nonce} (also each client's last will)
+//   all    from the host: {t:'welcome', nonce, you, players}, {t:'join', p}, {t:'leave', id}, {t:'full', nonce}
+//   s/<id> a player's state: {d:[...STATE_LEN numbers]} (see main.js sendState)
 import { CONFIG } from '../config.js';
+import { MiniMqtt } from './mqtt.js';
 import { sanitizeLook, sanitizeName } from '../player/look.js';
 
-const STATE_LEN = 14;
+export const STATE_LEN = 16;
+const PROTOCOL = 1;
 
 export class Net {
   constructor() {
-    this.peer = null;
+    this.mqtt = null;
     this.isHost = false;
     this.code = '';
     this.you = 0; // our player id (slot): host = 0
     this.players = new Map(); // id -> {id, name, look} (others only)
-    this.conns = new Map(); // host: id -> DataConnection; client: 0 -> connection to the host
+    this.seen = new Map(); // id -> last time we heard from them (ms)
+    this.nonces = new Map(); // host: client nonce -> id
     this.handlers = {};
   }
 
   on(event, fn) { this.handlers[event] = fn; return this; }
   emit(event, ...args) { this.handlers[event]?.(...args); }
-
   get count() { return this.players.size + 1; }
+  topic(t) { return `${CONFIG.net.roomPrefix}${this.code}/${t}`; }
+  pub(t, msg, retain = false) { this.mqtt?.publish(this.topic(t), JSON.stringify(msg), retain); }
 
   // ------------------------------------------------------------ host
-  static host(name, look) {
+  static async host(name, look) {
     const net = new Net();
     net.isHost = true;
     net.me = { id: 0, name: sanitizeName(name), look: sanitizeLook(look) };
-    const N = CONFIG.net;
-    return new Promise((resolve, reject) => {
-      let tries = 0;
-      const attempt = () => {
+    for (const url of CONFIG.net.brokers) {
+      for (let tries = 0; tries < 4; tries++) {
         net.code = randomCode();
-        const peer = new Peer(N.roomPrefix + net.code, { debug: 0 });
-        const timer = setTimeout(() => { peer.destroy(); reject(new Error('No se pudo conectar al servidor de salas')); }, N.connectTimeoutMs);
-        peer.on('open', () => { clearTimeout(timer); net.peer = peer; net.watch(); resolve(net); });
-        peer.on('error', (err) => {
-          clearTimeout(timer);
-          if (!net.peer) {
-            peer.destroy();
-            if (err.type === 'unavailable-id' && tries++ < 4) attempt(); // code taken: try another
-            else reject(new Error(errorText(err)));
-          }
-        });
-        peer.on('connection', (conn) => net.accept(conn));
-        peer.on('disconnected', () => { if (net.peer && !peer.destroyed) peer.reconnect(); }); // keep the room code reachable
-      };
-      attempt();
-    });
+        let mqtt;
+        try {
+          mqtt = await MiniMqtt.connect(url, { clientId: clientId(), will: { topic: net.topic('room'), payload: '', retain: true } });
+        } catch { break; } // broker unreachable: next broker
+        if (await roomExists(mqtt, net.topic('room'))) { mqtt.close(); continue; } // code in use: another code
+        net.mqtt = mqtt;
+        net.broker = url;
+        mqtt.onMessage = (topic, text) => net.hostMessage(topic, text);
+        mqtt.onClose = () => net.lost();
+        mqtt.subscribe(net.topic('host'));
+        mqtt.subscribe(net.topic('s/+'));
+        net.pub('room', { v: PROTOCOL }, true);
+        net.watch();
+        return net;
+      }
+    }
+    throw new Error('No se pudo conectar al servidor de salas');
   }
 
-  accept(conn) {
-    let id = null;
-    conn.on('data', (msg) => {
-      if (!msg || typeof msg !== 'object') return;
-      conn.lastSeen = performance.now();
-      if (id === null) {
-        if (msg.t !== 'hello') return;
-        if (this.count >= CONFIG.net.maxPlayers) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 500); return; }
-        id = this.freeId();
+  hostMessage(topic, text) {
+    const msg = parse(text);
+    if (!msg) return;
+    if (topic === this.topic('host')) {
+      const nonce = typeof msg.nonce === 'string' ? msg.nonce.slice(0, 40) : null;
+      if (!nonce) return;
+      if (msg.t === 'hello') {
+        let id = this.nonces.get(nonce);
+        if (id === undefined) {
+          id = this.freeId();
+          if (id < 0) { this.pub('all', { t: 'full', nonce }); return; }
+          this.nonces.set(nonce, id);
+        }
         const p = { id, name: sanitizeName(msg.name), look: sanitizeLook(msg.look) };
-        conn.send({ t: 'welcome', you: id, players: [this.me, ...this.players.values()] });
-        this.broadcast({ t: 'join', p });
+        const isNew = !this.players.has(id);
         this.players.set(id, p);
-        this.conns.set(id, conn);
-        this.emit('join', p);
-        return;
+        this.seen.set(id, performance.now());
+        this.pub('all', { t: 'welcome', nonce, you: id, players: [this.me, ...[...this.players.values()].filter((q) => q.id !== id)] });
+        if (isNew) { this.pub('all', { t: 'join', p }); this.emit('join', p); }
+      } else if (msg.t === 'bye') {
+        const id = this.nonces.get(nonce);
+        if (id !== undefined) this.drop(id);
       }
-      if (msg.t === 's') {
-        const d = cleanState(msg.d);
-        if (!d) return;
-        this.emit('state', id, d);
-        this.broadcast({ t: 's', id, d }, id);
-      }
-    });
-    const gone = () => {
-      if (id === null || !this.players.has(id)) return;
-      const p = this.players.get(id);
-      this.players.delete(id);
-      this.conns.delete(id);
-      this.broadcast({ t: 'leave', id });
-      this.emit('leave', p);
-    };
-    conn.on('close', gone);
-    conn.on('error', gone);
-    conn.gone = gone;
-  }
-
-  // drop anyone we haven't heard from in a while (a closed phone or a lost connection may never say goodbye)
-  watch() {
-    const limit = CONFIG.net.timeoutS * 1000;
-    this.watchTimer = setInterval(() => {
-      const now = performance.now();
-      if (this.isHost) {
-        for (const c of [...this.conns.values()]) if (now - (c.lastSeen || now) > limit) { c.gone?.(); c.close(); }
-      } else if (now - this.lastFromHost > limit) {
-        clearInterval(this.watchTimer);
-        this.emit('closed');
-      }
-    }, 1000);
+      return;
+    }
+    this.stateMessage(topic, msg);
   }
 
   freeId() {
-    for (let i = 1; i < CONFIG.net.maxPlayers; i++) if (!this.players.has(i)) return i;
+    const used = new Set(this.nonces.values());
+    for (let i = 1; i < CONFIG.net.maxPlayers; i++) if (!used.has(i)) return i;
     return -1;
   }
 
-  broadcast(msg, except = -1) {
-    for (const [id, c] of this.conns) if (id !== except && c.open) c.send(msg);
+  drop(id) {
+    for (const [n, i] of this.nonces) if (i === id) this.nonces.delete(n);
+    this.seen.delete(id);
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    this.pub('all', { t: 'leave', id });
+    this.emit('leave', p);
   }
 
   // ------------------------------------------------------------ client
-  static join(code, name, look) {
+  static async join(code, name, look) {
     const net = new Net();
-    const N = CONFIG.net;
     net.code = code;
-    return new Promise((resolve, reject) => {
-      const peer = new Peer({ debug: 0 });
-      let done = false;
-      const fail = (text) => { if (done) return; done = true; clearTimeout(timer); peer.destroy(); reject(new Error(text)); };
-      const timer = setTimeout(() => fail(`No se encontró la sala ${code}`), N.connectTimeoutMs);
-      peer.on('error', (err) => fail(err.type === 'peer-unavailable' ? `No existe la sala ${code}` : errorText(err)));
-      peer.on('open', () => {
-        const conn = peer.connect(N.roomPrefix + code, { serialization: 'json', reliable: true });
-        conn.on('open', () => conn.send({ t: 'hello', name: sanitizeName(name), look: sanitizeLook(look) }));
-        conn.on('data', (msg) => {
-          if (!msg || typeof msg !== 'object') return;
-          net.lastFromHost = performance.now();
-          if (!done) {
-            if (msg.t === 'full') fail('La sala está llena');
-            if (msg.t !== 'welcome' || !Number.isInteger(msg.you)) return;
-            done = true;
-            clearTimeout(timer);
-            net.peer = peer;
-            net.you = msg.you;
-            net.conns.set(0, conn);
-            for (const p of Array.isArray(msg.players) ? msg.players : []) net.addRemote(p);
-            net.watch();
-            resolve(net);
-            return;
-          }
-          net.fromHost(msg);
-        });
-        conn.on('close', () => { if (done) { clearInterval(net.watchTimer); net.emit('closed'); } else fail('La sala se cerró'); });
+    net.nonce = clientId();
+    let reachable = false;
+    for (const url of CONFIG.net.brokers) {
+      let mqtt;
+      try {
+        mqtt = await MiniMqtt.connect(url, { clientId: clientId(), will: { topic: net.topic('host'), payload: JSON.stringify({ t: 'bye', nonce: net.nonce }), retain: false } });
+      } catch { continue; }
+      reachable = true;
+      if (!(await roomExists(mqtt, net.topic('room')))) { mqtt.close(); continue; } // not on this broker
+      net.mqtt = mqtt;
+      net.broker = url;
+      const welcome = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), CONFIG.net.connectTimeoutMs);
+        mqtt.onMessage = (topic, text) => {
+          const msg = parse(text);
+          if (!msg || topic !== net.topic('all') || msg.nonce !== net.nonce) return;
+          if (msg.t === 'full' || msg.t === 'welcome') { clearTimeout(timer); resolve(msg); }
+        };
+        mqtt.subscribe(net.topic('all'));
+        setTimeout(() => net.pub('host', { t: 'hello', nonce: net.nonce, name: sanitizeName(name), look: sanitizeLook(look) }), 300);
       });
-    });
+      if (!welcome) { mqtt.close(); throw new Error(`La sala ${code} no responde`); }
+      if (welcome.t === 'full') { mqtt.close(); throw new Error('La sala está llena'); }
+      if (!Number.isInteger(welcome.you) || welcome.you < 1 || welcome.you >= CONFIG.net.maxPlayers) { mqtt.close(); throw new Error('Error de conexión'); }
+      net.you = welcome.you;
+      for (const p of Array.isArray(welcome.players) ? welcome.players : []) net.addRemote(p);
+      net.seen.set(0, performance.now());
+      mqtt.onMessage = (topic, text) => net.clientMessage(topic, text);
+      mqtt.onClose = () => net.lost();
+      mqtt.subscribe(net.topic('s/+'));
+      mqtt.subscribe(net.topic('room'));
+      net.watch();
+      return net;
+    }
+    throw new Error(reachable ? `No existe la sala ${code}` : 'No se pudo conectar al servidor de salas');
   }
 
   addRemote(p) {
     if (!p || !Number.isInteger(p.id) || p.id === this.you || p.id < 0 || p.id >= CONFIG.net.maxPlayers) return null;
     const clean = { id: p.id, name: sanitizeName(p.name), look: sanitizeLook(p.look) };
     this.players.set(clean.id, clean);
+    this.seen.set(clean.id, performance.now());
     return clean;
   }
 
-  fromHost(msg) {
-    if (msg.t === 'join') { const p = this.addRemote(msg.p); if (p) this.emit('join', p); }
-    else if (msg.t === 'leave' && this.players.has(msg.id)) { const p = this.players.get(msg.id); this.players.delete(msg.id); this.emit('leave', p); }
-    else if (msg.t === 's' && this.players.has(msg.id)) { const d = cleanState(msg.d); if (d) this.emit('state', msg.id, d); }
+  clientMessage(topic, text) {
+    if (topic === this.topic('room')) { if (!text) this.lost(); return; } // the host left: room cleared
+    const msg = parse(text);
+    if (!msg) return;
+    if (topic === this.topic('all')) {
+      if (msg.t === 'join') {
+        const isNew = !this.players.has(msg.p?.id);
+        const p = this.addRemote(msg.p);
+        if (p && isNew) this.emit('join', p);
+      } else if (msg.t === 'leave' && this.players.has(msg.id)) {
+        const p = this.players.get(msg.id);
+        this.players.delete(msg.id);
+        this.emit('leave', p);
+      }
+      return;
+    }
+    this.stateMessage(topic, msg);
   }
 
   // ------------------------------------------------------------ both
+  stateMessage(topic, msg) {
+    const prefix = this.topic('s/');
+    if (!topic.startsWith(prefix)) return;
+    const id = Number(topic.slice(prefix.length));
+    if (!Number.isInteger(id) || id === this.you || !this.players.has(id)) return;
+    const d = cleanState(msg.d);
+    if (!d) return;
+    this.seen.set(id, performance.now());
+    this.emit('state', id, d);
+  }
+
   sendState(d) {
-    if (this.isHost) this.broadcast({ t: 's', id: 0, d });
-    else { const c = this.conns.get(0); if (c?.open) c.send({ t: 's', d }); }
+    this.pub(`s/${this.you}`, { d });
+  }
+
+  // host: drop silent players; client: notice a silent host
+  watch() {
+    const limit = CONFIG.net.timeoutS * 1000;
+    this.watchTimer = setInterval(() => {
+      const now = performance.now();
+      if (this.isHost) {
+        for (const id of [...this.players.keys()]) if (now - (this.seen.get(id) || now) > limit) this.drop(id);
+      } else if (now - (this.seen.get(0) || now) > limit) this.lost();
+    }, 1000);
+  }
+
+  // connection to the broker lost (or, for a client, the host is gone)
+  lost() {
+    if (this.gone) return;
+    this.gone = true;
+    clearInterval(this.watchTimer);
+    this.emit('closed');
   }
 
   close() {
     clearInterval(this.watchTimer);
-    this.peer?.destroy();
-    this.peer = null;
+    this.gone = true;
+    if (this.mqtt && !this.mqtt.closed) {
+      if (this.isHost) this.mqtt.publish(this.topic('room'), '', true); // clear the room
+      else this.pub('host', { t: 'bye', nonce: this.nonce });
+      this.mqtt.close();
+    }
+    this.mqtt = null;
   }
+}
+
+// does the retained "room" message exist? (a retained message arrives right after subscribing)
+function roomExists(mqtt, topic) {
+  return new Promise((resolve) => {
+    const prev = mqtt.onMessage;
+    const timer = setTimeout(() => { mqtt.onMessage = prev; resolve(false); }, CONFIG.net.roomCheckMs);
+    mqtt.onMessage = (t, text) => {
+      if (t !== topic) return prev(t, text);
+      clearTimeout(timer);
+      mqtt.onMessage = prev;
+      resolve(!!text);
+    };
+    mqtt.subscribe(topic);
+  });
+}
+
+function parse(text) {
+  if (!text || text.length > 4000) return null;
+  try { const m = JSON.parse(text); return m && typeof m === 'object' ? m : null; } catch { return null; }
 }
 
 function cleanState(d) {
@@ -191,8 +251,8 @@ function randomCode() {
   return s;
 }
 
-function errorText(err) {
-  if (err?.type === 'network' || err?.type === 'server-error' || err?.type === 'socket-error') return 'Sin conexión con el servidor de salas';
-  if (err?.type === 'browser-incompatible') return 'Este navegador no permite multijugador';
-  return 'Error de conexión';
+function clientId() {
+  const a = new Uint8Array(8);
+  crypto.getRandomValues(a);
+  return 'lujan-' + [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

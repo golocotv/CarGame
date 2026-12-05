@@ -40,6 +40,7 @@ export class Character {
     const C = CONFIG.player;
     const L = resolveLook(look);
     const s = L.height / 1.75; // proportions below are for a 1.75 m person
+    this.scale = s;
     const skin = color(L.skin), hair = color(L.hair), jeans = color(L.pants), shoes = color(L.shoes);
     const shirt = color(L.shirt);
     const id = new THREE.Matrix4();
@@ -47,8 +48,10 @@ export class Character {
 
     this.group = new THREE.Group();
     this.group.name = 'player';
+    this.tumble = new THREE.Group(); // knocked over by a car: the body tumbles, the shadow stays on the ground
+    this.group.add(this.tumble);
     this.rig = new THREE.Group(); // bobs and leans
-    this.group.add(this.rig);
+    this.tumble.add(this.rig);
 
     const body = part((b) => {
       taper(b, 0, 0, 1.47, 0.92, 0.27, 0.22, shirt); // torso
@@ -96,8 +99,21 @@ export class Character {
     this.amount = 0; // 0 idle .. 1 full swing
   }
 
+  // fixed limb pose while knocked over ({armL, armR, legL, legR} radians), or null to go back to walking
+  setPose(p) {
+    this.posed = !!p;
+    if (!p) return;
+    this.limbs.armL.rotation.set(p.armL, 0, -0.3);
+    this.limbs.armR.rotation.set(p.armR, 0, 0.3);
+    this.limbs.legL.rotation.set(p.legL, 0, -0.15);
+    this.limbs.legR.rotation.set(p.legR, 0, 0.15);
+    this.rig.position.y = 0;
+    this.rig.rotation.x = 0;
+  }
+
   // speed: current ground speed (m/s); dist: meters moved this frame
   animate(dt, speed, dist) {
+    if (this.posed) { this.limbs.legL.rotation.z = this.limbs.legR.rotation.z = 0; this.posed = false; }
     const C = CONFIG.player;
     const runT = THREE.MathUtils.clamp((speed - C.walkSpeed) / (C.runSpeed - C.walkSpeed), 0, 1);
     const target = speed > 0.05 ? 1 : 0;

@@ -183,7 +183,17 @@ function startMultiplayer() {
   addEventListener('pagehide', () => net?.close());
 }
 
-if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes }; // console inspection
+// a moving vehicle (traffic or another player's car) touching us sends us flying
+function hitByVehicle(circles) {
+  const r = CONFIG.player.radius;
+  for (const c of circles) {
+    if (!c.vx && !c.vz) continue;
+    const dx = player.pos.x - c.x, dz = player.pos.z - c.z;
+    if (dx * dx + dz * dz < (r + c.r + 0.05) ** 2 && player.hit(c.vx, c.vz, dx, dz)) return;
+  }
+}
+
+if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes, player: () => player, car: () => car, npcs: () => npcs }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -201,8 +211,9 @@ function sendState(dt) {
   const p = player, c = car;
   net.sendState([
     state === 'driving' ? 1 : 0,
-    r(p.pos.x), r(p.y), r(p.pos.z), r(p.heading), r(Math.hypot(p.vel.x, p.vel.z)),
+    r(p.pos.x), r(p.y + p.air), r(p.pos.z), r(p.heading), r(Math.hypot(p.vel.x, p.vel.z)),
     r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
+    r(p.tilt), r(p.lift), // tumbling after being hit by a car
   ]);
 }
 
@@ -226,11 +237,12 @@ renderer.setAnimationLoop(() => {
     const humans = remotes ? remotes.circles() : [];
     npcs?.update(dt, { focus: player.pos, camera, car, player, others: humans });
     const others = npcs ? npcs.circlesNear(player.pos.x, player.pos.z, 6) : [];
+    if (!player.knocked) hitByVehicle([...others, ...humans]);
     player.update(dt, inp, followcam.yaw, [...car.circles(), ...others, ...humans]);
     car.update(dt, null);
     const near = nearCar();
     document.body.classList.toggle('near-car', near);
-    if (inp.interact && near && !switching) enterCar();
+    if (inp.interact && near && !switching && !player.knocked) enterCar();
     if (!switching) player.object.visible = !followcam.update(dt, inp, player.position);
   } else if (car && state === 'driving') {
     const F = CONFIG.chaseCam;

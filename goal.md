@@ -8,7 +8,7 @@ GTA 4/5 took studios with 1,000+ people several years to make. This project is *
 - no missions, combat, police, wanted levels or story
 - no NPC pedestrians or traffic AI (a later phase at most)
 - no realistic graphics, damage or physics
-- ~~no multiplayer~~ **changed by the owner:** a lobby (avatar, clothes, car color) and peer-to-peer rooms for a few friends; traffic stays local to each player
+- ~~no multiplayer~~ **changed by the owner:** a lobby (avatar, clothes, car color) and rooms for a few friends through a public relay; traffic stays local to each player. Cars hitting people send them flying; they land, get up and carry on (no injuries)
 
 If a feature isn't needed to **walk, enter the car, and drive around the town**, it waits.
 

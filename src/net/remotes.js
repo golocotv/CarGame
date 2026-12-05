@@ -5,6 +5,7 @@ import { CONFIG } from '../config.js';
 import { Character } from '../player/character.js';
 import { CarModel } from '../vehicle/carModel.js';
 import { resolveLook } from '../player/look.js';
+import { poseBody } from '../player/player.js';
 
 export class Remotes {
   constructor(scene) {
@@ -93,22 +94,27 @@ class RemotePlayer {
     const ch = this.character.group;
     ch.visible = !driving;
     if (!driving) {
-      ch.position.set(L(1), L(2), L(3));
-      ch.rotation.y = ang(4);
-      const moved = this.prevPos ? Math.hypot(ch.position.x - this.prevPos.x, ch.position.z - this.prevPos.z) : 0;
-      this.character.animate(dt, dt > 0 ? moved / dt : 0, moved);
-      this.prevPos = { x: ch.position.x, z: ch.position.z };
+      const x = L(1), z = L(3);
+      // knocked over: tilt and lift come straight from the newest snapshot (tumbling can't be interpolated)
+      const kb = { tilt: B[14], lift: B[15], air: 0 };
+      poseBody(this.character, x, L(2), z, kb.tilt ? B[4] : ang(4), kb);
+      const moved = this.prevPos ? Math.hypot(x - this.prevPos.x, z - this.prevPos.z) : 0;
+      if (kb.tilt || kb.lift) this.character.setPose({ armL: -2.6, armR: -2.6, legL: 0.5, legR: -0.5 });
+      else this.character.animate(dt, dt > 0 ? moved / dt : 0, moved);
+      this.prevPos = { x, z };
     } else this.prevPos = null;
 
     // label above the head, or above the car roof
-    const lp = driving ? cg.position : ch.position;
+    const lp = driving ? cg.position : { x: L(1), y: L(2), z: L(3) };
     this.label.position.set(lp.x, lp.y + (driving ? CONFIG.car.size.height + 0.7 : CONFIG.net.labelHeight), lp.z);
 
     // collision circles
     const C = CONFIG.car, f = { x: Math.sin(cg.rotation.y), z: Math.cos(cg.rotation.y) };
     const speed = Math.abs(L(13));
+    const sv = L(13); // signed speed along the heading
     this.circles = C.collisionCircles.map((o) => ({
       x: cg.position.x + f.x * o, z: cg.position.z + f.z * o, r: C.collisionRadius, owner: this, type: 'player', speed,
+      vx: f.x * sv, vz: f.z * sv,
     }));
     if (!driving) this.circles.push({ x: ch.position.x, z: ch.position.z, r: CONFIG.player.radius, owner: this, type: 'player', speed: Math.abs(L(5)) });
     this.ready = true;

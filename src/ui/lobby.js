@@ -94,7 +94,7 @@ export class Lobby {
     this.el.querySelector('#lb-solo').addEventListener('click', () => this.finish(null));
     this.el.querySelector('#lb-host').addEventListener('click', () => this.connect(() => Net.host(this.name, this.look), 'Creando sala…'));
     this.el.querySelector('#lb-join').addEventListener('click', () => {
-      const c = code.value.trim();
+      const c = code.value.toUpperCase().replace(/[^A-Z]/g, ''); // however it was typed or pasted
       if (c.length !== CONFIG.net.codeLength) { this.status(`El código tiene ${CONFIG.net.codeLength} letras`); return; }
       this.connect(() => Net.join(c, this.name, this.look), `Entrando a la sala ${c}…`);
     });
@@ -122,7 +122,6 @@ export class Lobby {
 
   async connect(make, text) {
     if (this.busy) return;
-    if (typeof Peer === 'undefined') { this.status('No se pudo cargar el multijugador'); return; }
     this.busy = true;
     this.el.classList.add('busy');
     this.status(text);

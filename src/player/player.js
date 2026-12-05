@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Character } from './character.js';
 import { pushCircle } from '../collision.js';
+import { Knockback } from './knockback.js';
+
+
 
 export class Player {
   constructor(world, spawn, facing, look = null) {
@@ -14,13 +17,37 @@ export class Player {
     this.y = world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
     this.vel = { x: 0, z: 0 };
     this.heading = facing; // radians; 0 = facing +Z
+    this.kb = new Knockback();
     this.sync();
+  }
+
+  get knocked() { return this.kb.active; }
+  get tilt() { return this.kb.tilt; }
+  get lift() { return this.kb.lift; }
+  get air() { return this.kb.air; }
+
+  // hit by a vehicle moving at (vx, vz); (dx, dz) points from it to us
+  hit(vx, vz, dx, dz) {
+    if (!this.kb.launch(vx, vz, dx, dz)) return false;
+    this.heading = this.kb.heading;
+    this.vel.x = this.vel.z = 0;
+    return true;
   }
 
   // input: {forward, right, fast}; camYaw: follow-camera yaw (radians);
   // obstacles: moving circles {x, z, r} that aren't in the static world (the car)
   update(dt, input, camYaw, obstacles = []) {
     const C = CONFIG.player;
+    const knocked = this.kb.active;
+    const m = this.kb.update(dt); // (also counts down the cooldown)
+    if (knocked) { // flying / lying / standing up: no control
+      if (m) this.world.move(this.pos, m.dx, m.dz, C.radius);
+      const ground = this.world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
+      this.y += (ground - this.y) * (1 - Math.exp(-C.stepRate * dt));
+      this.character.setPose(this.kb.active ? this.kb.pose({}) : null);
+      this.sync();
+      return;
+    }
     // camera-relative directions on the ground plane
     const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
     const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
@@ -73,11 +100,21 @@ export class Player {
   }
 
   sync() {
-    this.object.position.set(this.pos.x, this.y, this.pos.z);
-    this.object.rotation.y = this.heading;
+    poseBody(this.character, this.pos.x, this.y, this.pos.z, this.heading, this.kb);
   }
 
-  get position() {
-    return new THREE.Vector3(this.pos.x, this.y, this.pos.z);
+  get position() { // (follows the body up when flying, so the camera does too)
+    return new THREE.Vector3(this.pos.x, this.y + this.kb.air, this.pos.z);
   }
+}
+
+// Place a character: feet at (x, y, z) facing `heading`; when knocked over, its body (not its shadow)
+// rises by kb.air and tilts by kb.tilt about a point ~1 m up the body.
+export function poseBody(character, x, y, z, heading, kb) {
+  const g = character.group, t = character.tumble, sc = character.scale;
+  g.position.set(x, y, z);
+  g.rotation.y = heading;
+  const piv = CONFIG.knockback.pivot * sc, a = kb.tilt || 0;
+  t.position.set(0, (kb.air || 0) + (kb.lift || 0) * sc + piv * (1 - Math.cos(a)), -piv * Math.sin(a));
+  t.rotation.x = a;
 }
