@@ -44,7 +44,7 @@ src/
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision, chase camera, towercam.js (Basílica lookout)
   collision.js        2D (XZ-plane) collision against footprints
-  ui/                 shop.js (paint booth: special paints, hats), lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
+  ui/                 shop.js (paint booth: special paints, hats), minimap.js, lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
 data/
   raw/lujan.osm       original OSM export (read-only)
   city.json           output of the conversion script; what the game loads

@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '12.0',
+  version: '13.0',
 
   dataUrl: 'data/city.json',
 
@@ -167,18 +167,29 @@ export const CONFIG = {
     buttressHeight: 22,
   },
 
+  // Mini-map (top-left): turns with the camera; places you can go into are pinned to the edge when far
+  minimap: {
+    size: 140, // px on screen
+    range: 110, // m from the center to the edge
+    hz: 12, // redraws per second
+    bakeScale: 1.0, // pixels per meter of the town image (drawn once)
+    colors: { street: '#55585C', building: '#8E8579', basilica: '#B5AFA3', coin: '#F2C230', friend: '#3D9BE9', you: '#E0352B' },
+  },
+
   // Emotes (keys 1-4 or the buttons top-right while walking). Townspeople react: they wave back,
   // clap when you dance, and give you a high five.
   emotes: {
     list: ['wave', 'dance', 'clap', 'five'],
     icons: ['👋', '💃', '👏', '✋'],
     labels: ['Saludar', 'Bailar', 'Aplaudir', 'Chocar los cinco'],
-    duration: { wave: 2.4, dance: 7, clap: 2.6, five: 3.5 }, // s (moving cancels any of them)
+    duration: { wave: 2.4, dance: 7, clap: 2.6, five: 3.5 },
+    danceMove: 1.75, // s per dance move: disco, chicken, spin, jumping jacks // s (moving cancels any of them)
     fiveReach: 2.6, // m: who's close enough for a high five
     npcFiveSlapAt: 0.6, // s after raising the hand, a townsperson's hand meets yours
     afterSlap: 0.7, // s the hands stay up after the slap
     reactRadius: 14, // m: townspeople this close may react to a wave or a dance
     reactChance: 0.6,
+    danceAlong: 0.5, // when you dance, this share of the reacting townspeople dance too (the rest clap)
     reactDelay: 0.7, // s: up to this long before they react
     turnRate: 8, // 1/s: turning to face the one you high-five
     burst: { count: 10, time: 0.45, speed: 2.2, size: 0.09, color: '#FFE27A' },

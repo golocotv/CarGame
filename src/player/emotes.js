@@ -13,13 +13,31 @@ export function emotePose(name, t, slapAge = -1) {
   if (name === 'wave') { // right hand up, waving side to side
     p.armL = -2.75;
     p.armLz = -0.35 + 0.35 * Math.sin(t * 9);
-  } else if (name === 'dance') {
-    const s = Math.sin(t * 6.5);
-    p.armL = -2.3 + 0.7 * s; p.armR = -2.3 - 0.7 * s;
-    p.armLz = -0.5; p.armRz = 0.5;
-    p.legL = 0.3 * s; p.legR = -0.3 * s;
-    p.bob = 0.06 * Math.abs(Math.sin(t * 6.5));
-    p.twist = 0.4 * Math.sin(t * 3.25);
+  } else if (name === 'dance') { // four silly moves in a row
+    const len = CONFIG.emotes.danceMove, m = Math.floor(t / len) % 4, u = t - Math.floor(t / len) * len;
+    if (m === 0) { // disco: point up, point down, other arm, hips swinging
+      const k = Math.max(-1, Math.min(1, Math.sin(u * Math.PI * 4) * 3));
+      p.armL = k > 0 ? -2.95 : -0.35; p.armLz = k > 0 ? -0.55 : -0.25;
+      p.armR = k > 0 ? -0.35 : -2.95; p.armRz = k > 0 ? 0.25 : 0.55;
+      p.twist = 0.35 * k; p.bob = 0.05 * Math.abs(k);
+      p.legL = 0.15 * k; p.legR = -0.15 * k;
+    } else if (m === 1) { // chicken: flap the wings, bob the body, peck forward
+      const f = 0.5 + 0.5 * Math.sin(u * 16);
+      p.armL = p.armR = -0.25;
+      p.armLz = -(0.15 + 1.1 * f); p.armRz = 0.15 + 1.1 * f;
+      p.lean = 0.25 + 0.15 * Math.sin(u * 8);
+      p.legL = 0.35 * Math.sin(u * 8); p.legR = -0.35 * Math.sin(u * 8);
+      p.bob = 0.04 * f;
+    } else if (m === 2) { // spin with the arms out
+      p.twist = (u / len) * Math.PI * 2;
+      p.armL = p.armR = -0.2; p.armLz = -1.45; p.armRz = 1.45;
+      p.bob = 0.05 * Math.abs(Math.sin(u * 8));
+    } else { // jumping jacks
+      const j = 0.5 - 0.5 * Math.cos(u * Math.PI * 2 * 1.75);
+      p.armLz = -(0.15 + 2.7 * j); p.armRz = 0.15 + 2.7 * j;
+      p.legLz = -0.12 - 0.35 * j; p.legRz = 0.12 + 0.35 * j;
+      p.bob = 0.2 * Math.abs(Math.sin(u * Math.PI * 1.75));
+    }
   } else if (name === 'clap') { // hands in front, meeting
     const k = 0.5 + 0.5 * Math.sin(t * 14);
     p.armL = p.armR = -1.25;
@@ -39,6 +57,12 @@ export function npcEmotePose(act, out) {
   out.legL = out.legR = 0; out.lean = 0; out.armL = 0; out.armR = 0;
   if (act.t < 0) return out; // about to react: just stand and look
   if (act.name === 'wave') out.armR = -2.7 + 0.3 * Math.sin(t * 9);
+  else if (act.name === 'dance') { // arms up, waving them, swaying
+    const s = Math.sin(t * 7);
+    out.armL = -2.6 + 0.5 * s; out.armR = -2.6 - 0.5 * s;
+    out.legL = 0.25 * s; out.legR = -0.25 * s;
+    out.lean = 0.12 * Math.sin(t * 3.5);
+  }
   else if (act.name === 'clap') out.armL = out.armR = -1.3 + 0.15 * Math.sin(t * 14);
   else if (act.name === 'five') {
     const age = act.slap >= 0 ? act.t - act.slap : -1;

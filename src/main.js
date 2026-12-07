@@ -21,6 +21,7 @@ import { Burst } from './player/emotes.js';
 import { Wallet } from './rewards/wallet.js';
 import { Coins } from './rewards/coins.js';
 import { Shop } from './ui/shop.js';
+import { MiniMap } from './ui/minimap.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -293,7 +294,21 @@ function exitTower() {
 const wallet = new Wallet();
 let coins = null;
 const coinsEl = document.getElementById('coins');
-if (params.has('debug')) coinsEl.style.top = '40px'; // below the debug overlay
+if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
+let minimap = null;
+const _dir = new THREE.Vector3();
+function updateMiniMap(dt) {
+  if (!minimap || !player) return;
+  const at = state === 'driving' && vehicle ? vehicle.pos : player.pos;
+  camera.getWorldDirection(_dir);
+  const friends = [];
+  if (remotes) for (const r of remotes.list.values()) {
+    if (!r.ready) continue;
+    const g = r.character.group.visible && r.character.group.parent === r.group ? r.character.group.position : r.vehicle.group.position;
+    friends.push({ x: g.x, z: g.z });
+  }
+  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends);
+}
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
 function showCoins(delta = 0) {
@@ -383,6 +398,7 @@ async function boot() {
     player.character.setHat(wallet.hat);
     coins = new Coins(city, world, spots?.basilica?.top || null, wallet);
     scene.add(coins.mesh);
+    minimap = new MiniMap(city, spots);
     scene.add(car.object);
     fleet = [car];
     chasecam = new ChaseCam(camera, world);
@@ -544,6 +560,7 @@ renderer.setAnimationLoop(() => {
   burst.update(dt);
   coinBurst.update(dt);
   coins?.update(dt);
+  updateMiniMap(dt);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);

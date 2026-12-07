@@ -267,7 +267,9 @@ export class Npcs {
     const E = CONFIG.emotes;
     for (const p of this.people) {
       if (!p.active || p.act || p.knocked || Math.hypot(p.pos.x - x, p.pos.z - z) > E.reactRadius) continue;
-      if (Math.random() < E.reactChance) p.react(name, x, z, Math.random() * E.reactDelay);
+      if (Math.random() >= E.reactChance) continue;
+      const what = name === 'clap' && Math.random() < E.danceAlong ? 'dance' : name; // some dance along
+      p.react(what, x, z, Math.random() * E.reactDelay);
     }
   }
 

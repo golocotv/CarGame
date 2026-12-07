@@ -145,13 +145,13 @@ export class Character {
   setPose(p) {
     this.posed = !!p;
     if (!p) return;
-    // optional: armLz/armRz (sideways), bob (m up), twist (body turn, radians)
+    // optional: armLz/armRz, legLz/legRz (sideways), bob (m up), twist (body turn), lean (forward), radians
     this.limbs.armL.rotation.set(p.armL, 0, p.armLz ?? -0.3);
     this.limbs.armR.rotation.set(p.armR, 0, p.armRz ?? 0.3);
-    this.limbs.legL.rotation.set(p.legL, 0, -0.15);
-    this.limbs.legR.rotation.set(p.legR, 0, 0.15);
+    this.limbs.legL.rotation.set(p.legL, 0, p.legLz ?? -0.15);
+    this.limbs.legR.rotation.set(p.legR, 0, p.legRz ?? 0.15);
     this.rig.position.y = p.bob || 0;
-    this.rig.rotation.x = 0;
+    this.rig.rotation.x = p.lean || 0;
     this.rig.rotation.y = p.twist || 0;
   }
 
