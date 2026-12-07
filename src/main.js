@@ -30,6 +30,8 @@ import { CoinRush } from './races/rush.js';
 import { DayNight } from './world/daynight.js';
 import { WaterSpray, Fires, nozzle } from './world/firestation.js';
 import { Trencito } from './world/trencito.js';
+import { Dogs } from './npc/dogs.js';
+import { Mancha } from './races/mancha.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -493,6 +495,46 @@ let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
 let dayNight = null;
+let dogs = null, mancha = null;
+const tagEl = document.getElementById('tagbar');
+
+function updateDogsAndTag(dt, inp) {
+  if (!player) return;
+  const onFoot = state === 'onFoot';
+  if (dogs) {
+    if (inp?.whistle && onFoot) {
+      Sound.whistle();
+      const r = dogs.whistle(player.pos.x, player.pos.z);
+      if (r?.come) { toast('¡Vení, perrito!'); if (wallet.once('dog')) setTimeout(() => award(CONFIG.dogs.firstFriend, '¡Tenés un amigo!'), 1500); }
+      else if (r?.stay) toast('¡Quieto!');
+      else toast('No hay perros cerca');
+    }
+    const at = mePos();
+    const barked = dogs.update(dt, { x: at.x, z: at.z, heading: onFoot ? player.heading : vehicle?.heading || 0, onFoot });
+    if (barked) Sound.bark(barked.pos.x, barked.pos.z);
+  }
+  if (!mancha) return;
+  const others = remotes ? [...remotes.list.values()].filter((r) => r.ready).map((r) => {
+    const g = r.character.group.position;
+    return { id: r.id, name: r.name, x: g.x, z: g.z, onFoot: !r.driving && !r.passenger, mancha: r.mancha | 0, tagged: r.mTagged, seq: r.mSeq };
+  }) : [];
+  if (inp?.tag) toast(mancha.toggle(others) ? (mancha.it ? '¡Mancha! Tenés que tocar a alguien' : '¡Jugás a la mancha!') : 'Saliste de la mancha');
+  const res = mancha.update(dt, { x: player.pos.x, z: player.pos.z, onFoot }, net ? net.you : 0, others);
+  if (res.event === 'gotIt') { toast(`¡${res.name} te pasó la mancha!`); Sound.clap(); }
+  if (res.event === 'passed') { toast(`¡Le pasaste la mancha a ${res.name}!`); Sound.clap(); }
+  tagEl.textContent = res.banner;
+  document.body.classList.toggle('tag-on', !!res.banner);
+  document.body.classList.toggle('tag-playing', mancha.playing);
+  mancha.myRing.visible = mancha.playing && mancha.it && onFoot;
+  mancha.myRing.position.set(player.pos.x, player.y + 0.05, player.pos.z);
+  if (remotes) for (const r of remotes.list.values()) {
+    if (!r.manchaRing) { r.manchaRing = mancha.ring(); scene.add(r.manchaRing); }
+    const g = r.character.group.position;
+    r.manchaRing.visible = r.mancha === 2 && r.character.group.visible;
+    r.manchaRing.position.set(g.x, g.y + 0.05, g.z);
+  }
+}
+
 let train = null, stationTruck = null, fires = null, spraying = false, sprayT = 0;
 const water = new WaterSpray(), friendWater = new WaterSpray();
 scene.add(water.mesh, friendWater.mesh);
@@ -501,6 +543,7 @@ scene.add(water.mesh, friendWater.mesh);
 function movers() {
   const out = remotes ? remotes.circles() : [];
   if (train) out.push(...train.circles);
+  if (dogs) out.push(...dogs.circles);
   return out;
 }
 
@@ -721,6 +764,8 @@ async function boot() {
       npcs = new Npcs(city, world);
       npcs.onHit = (x, z) => Sound.bonk(x, z);
       if (missions) missions.npcs = npcs;
+      dogs = new Dogs(city, world);
+      scene.add(dogs.group);
       scene.add(npcs.group);
     }
     if (net) startMultiplayer();
@@ -752,12 +797,15 @@ function startMultiplayer() {
       net.close();
       net = null;
       if (rush) { scene.remove(rush.mesh); rush = null; }
+      if (mancha) { scene.remove(mancha.myRing); mancha = null; document.body.classList.remove('tag-on', 'tag-playing'); }
       document.body.classList.remove('multi');
     });
   document.body.classList.add('multi');
   updateRoom();
   rush = new CoinRush(world_, net.code);
   scene.add(rush.mesh);
+  mancha = new Mancha();
+  scene.add(mancha.myRing);
   // tap the badge: share the room link
   roomEl.addEventListener('click', async () => {
     if (!net) return;
@@ -780,7 +828,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -816,6 +864,7 @@ function sendState(dt) {
     races?.active ? races.list.indexOf(races.active.race) + 1 : 0, // racing
     races?.last ? races.last.race + 1 : 0, races?.last ? Math.min(5000, Math.round(races.last.time * 10)) : 0, (races?.finishes || 0) % 1000,
     ...(rush ? rush.stateBits() : [0, 0, 0, 0, 0]), // coin race: round and coins taken
+    ...(mancha ? mancha.stateBits() : [0, 0, 0]), // mancha: playing/it, last tagged, tag counter
   ]);
 }
 
@@ -913,6 +962,7 @@ renderer.setAnimationLoop(() => {
   updateRaces(dt);
   if (train && train.update() === 'depart') { const p = train.cars[0].position; Sound.trainHorn(p.x, p.z); }
   updateFireTruck(dt, frameInp);
+  updateDogsAndTag(dt, frameInp);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);

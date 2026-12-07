@@ -40,6 +40,8 @@ export class Input {
       pick: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].findIndex((n) => kb.took(`Digit${n}`)), // number keys 1..9, 0: 0-based, -1 = none
       chat: kb.took('KeyT') || taps.has('chat'), // open/close the quick-chat phrases
       ok: kb.took('Enter') || kb.took('KeyY'), // accept (a mission)
+      whistle: kb.took('KeyG') || taps.has('whistle'), // call a dog
+      tag: kb.took('KeyM') || taps.has('tag'), // join / leave the mancha (in a room)
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };

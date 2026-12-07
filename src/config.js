@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '19.0',
+  version: '20.0',
 
   dataUrl: 'data/city.json',
 
@@ -251,6 +251,26 @@ export const CONFIG = {
     value: 1, // wallet coins per rush coin
     winReward: 10,
     color: '#FF8A3D', emissive: '#5A2400',
+  },
+
+  // Dogs in the plaza and parks; whistle (G / 🐶) and the nearest one follows you
+  dogs: {
+    count: 6,
+    sizes: [1, 0.8, 1.15, 0.9, 1.05, 0.75],
+    coats: ['#C8A165', '#3B2F2A', '#E9E2D4', '#8B5A2B', '#D9C29A', '#5C5C5C'],
+    radius: 0.3, walk: 1.1, run: 6.5, // m/s
+    wander: 14, // m around their home
+    hearing: 45, // m: how far a whistle reaches
+    followGap: 1.8, // m behind you
+    lost: 45, // m: further than this, it catches up at once
+    firstFriend: 5, // coins
+  },
+
+  // Mancha (tag) in a room
+  mancha: {
+    reach: 1.3, // m to tag someone
+    immune: 3, // s after getting it before you can pass it on
+    ring: 0.75, color: '#FF3B30',
   },
 
   // Quick chat: fixed phrases only (no typing), shown as a bubble over your head for everyone in the room
