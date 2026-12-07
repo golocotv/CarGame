@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '15.0',
+  version: '16.0',
 
   dataUrl: 'data/city.json',
 
@@ -189,6 +189,23 @@ export const CONFIG = {
     // horn notes (Hz) per vehicle kind (bike: a bell)
     horn: { car: [415, 523], own: [415, 523], taxi: [440, 554], pickup: [370, 466], moto: [587, 740],
       bus: [233, 294], truck: [220, 277], garbage: [220, 277], ambulance: [392, 494], firetruck: [196, 247] },
+  },
+
+  // Missions: townspeople with a "!" ask for a ride or a delivery; driving a colectivo offers a route
+  missions: {
+    givers: 2, // townspeople with a "!" around you at a time
+    giverRadius: [12, 70], // m from you
+    talkReach: 2.6, // m: on foot, close enough to talk
+    pickupReach: 7, // m: driving, close enough for your passenger to get in
+    arriveReach: 9, // m from the destination
+    stopSpeed: 2, // m/s: slow enough to pick up / drop off
+    destDistance: [120, 380], // m from where the mission starts
+    reward: { taxi: 12, delivery: 8, bus: 30 }, // coins, plus distance / perMeters
+    perMeters: 25,
+    taxiBonus: 6, // when you do it in a real taxi
+    busStops: 4, busStopTime: 1.5, // s stopped at each stop
+    names: ['Marta', 'Don Carlos', 'Rosa', 'Beto', 'Abuela Nelly', 'Lucía', 'Pocho', 'Sofi', 'Tito', 'Doña Amalia', 'Juanma', 'Cata'],
+    beacon: { radius: 3.2, height: 45, color: '#FFD54A', opacity: 0.22 },
   },
 
   // Quick chat: fixed phrases only (no typing), shown as a bubble over your head for everyone in the room

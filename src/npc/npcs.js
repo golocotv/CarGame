@@ -114,7 +114,7 @@ export class Npcs {
     const pctx = { vehicles: movers, world: this.world };
     let pspawned = 0;
     for (const p of this.people) {
-      const far = !p.active || dist(p.pos, ctx.focus) > N.peopleDespawn;
+      const far = !p.active || (!p.keep && dist(p.pos, ctx.focus) > N.peopleDespawn); // keep: waiting for you (missions)
       if (far && (this.first || !p.active || !this.visible(p.pos.x, p.pos.z, 1.5))) {
         if (pspawned < 3 || this.first) { if (this.spawnPerson(p, ctx)) pspawned++; }
       }
@@ -238,14 +238,29 @@ export class Npcs {
     v.stuckT = 0;
     if (this.walk && this.people.length) {
       // the driver: reuse the free or farthest pedestrian slot
-      const free = this.people.find((p) => !p.active) ||
-        this.people.reduce((a, b) => (dist(a.pos, { x: px, z: pz }) > dist(b.pos, { x: px, z: pz }) ? a : b));
+      const free = this.freeSlot(px, pz);
       const lx = Math.cos(v.heading), lz = -Math.sin(v.heading); // driver's (left) side
       const side = TWO_WHEEL.has(v.kind) ? 0.6 : v.K.width / 2 + 0.5;
       free.flee(this.walk, v.x + lx * side, v.z + lz * side, px, pz, v.driverColors || riderColors(), this.world);
       this.peopleMeshes.setColors(free.slot, free.colors);
     }
     return out;
+  }
+
+  // a pedestrian slot to reuse: a free one, or the farthest one from (x, z) that nobody is counting on
+  freeSlot(x, z) {
+    return this.people.find((p) => !p.active && !p.keep) ||
+      this.people.filter((p) => !p.keep && !p.giver).reduce((a, b) => (dist(a.pos, { x, z }) > dist(b.pos, { x, z }) ? a : b));
+  }
+
+  // a passenger gets out at (x, z) and walks to the sidewalk
+  dropOff(x, z, colors) {
+    if (!this.walk || !this.people.length) return null;
+    const p = this.freeSlot(x, z);
+    p.flee(this.walk, x, z, x - 1, z, colors, this.world);
+    p.fleeT = 0.2; // no running away: straight back to the sidewalk
+    this.peopleMeshes.setColors(p.slot, p.colors);
+    return p;
   }
 
   // circles the player (or the player's car) must not walk/drive through

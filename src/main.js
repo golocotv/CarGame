@@ -24,6 +24,7 @@ import { Shop } from './ui/shop.js';
 import { MiniMap } from './ui/minimap.js';
 import { Sound } from './audio/sound.js';
 import { Bubble } from './ui/bubble.js';
+import { Missions } from './missions/missions.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -455,7 +456,7 @@ const wallet = new Wallet();
 let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
-let minimap = null;
+let minimap = null, missions = null, missionPins = [];
 const _dir = new THREE.Vector3();
 function updateMiniMap(dt) {
   if (!minimap || !player) return;
@@ -467,7 +468,7 @@ function updateMiniMap(dt) {
     const g = r.character.group.visible && r.character.group.parent === r.group ? r.character.group.position : r.vehicle.group.position;
     friends.push({ x: g.x, z: g.z });
   }
-  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends);
+  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, missionPins);
 }
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
@@ -562,6 +563,16 @@ async function boot() {
     coins = new Coins(city, world, spots?.basilica?.top || null, wallet);
     scene.add(coins.mesh);
     minimap = new MiniMap(city, spots);
+    missions = new Missions(city, spots, npcs, {
+      award, toast, sound: Sound,
+      playerPos: () => player.pos,
+      carry: (box, on) => { if (on) player.character.rig.add(box); else player.character.rig.remove(box); },
+      dropOff: (colors) => { // the passenger gets out on the vehicle's right side
+        const v = vehicle || car, l = v.left();
+        npcs?.dropOff(v.pos.x - l.x * (v.C.size.width / 2 + 0.6), v.pos.z - l.z * (v.C.size.width / 2 + 0.6), colors);
+      },
+    });
+    scene.add(missions.group);
     scene.add(car.object);
     fleet = [car];
     chasecam = new ChaseCam(camera, world);
@@ -569,6 +580,7 @@ async function boot() {
     if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
       npcs = new Npcs(city, world);
       npcs.onHit = (x, z) => Sound.bonk(x, z);
+      if (missions) missions.npcs = npcs;
       scene.add(npcs.group);
     }
     if (net) startMultiplayer();
@@ -625,7 +637,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -746,6 +758,9 @@ renderer.setAnimationLoop(() => {
     if (inp.interact && !switching) exitTower();
   }
   if (player) updateChat(dt, frameInp);
+  if (missions && player && (state === 'onFoot' || state === 'driving') && !switching) {
+    missionPins = missions.update(dt, { state, player, vehicle, ok: frameInp?.ok });
+  }
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);

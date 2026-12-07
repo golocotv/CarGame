@@ -39,6 +39,7 @@ src/
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive)
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)
+  missions/           missions.js (taxi rides, deliveries, colectivo routes)
   rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device)
   net/                multiplayer: mqtt.js (minimal client), net.js (rooms, validates input), remotes.js (other players)
   audio/              sound.js (every sound, synthesized with Web Audio; no audio files)

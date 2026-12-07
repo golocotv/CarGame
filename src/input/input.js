@@ -38,6 +38,7 @@ export class Input {
       emote: [0, 1, 2, 3].findIndex((i) => taps.has(`emote${i}`)), // emote buttons: 0-based, -1 = none
       pick: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].findIndex((n) => kb.took(`Digit${n}`)), // number keys 1..9, 0: 0-based, -1 = none
       chat: kb.took('KeyT') || taps.has('chat'), // open/close the quick-chat phrases
+      ok: kb.took('Enter') || kb.took('KeyY'), // accept (a mission)
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };

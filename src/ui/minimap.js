@@ -55,7 +55,8 @@ export class MiniMap {
 
   // view: {x, z} you; yaw: camera yaw (radians, three.js: looking along (−sin, −cos));
   // coins: Coins or null; friends: [{x, z}]
-  update(dt, view, yaw, coins, friends) {
+  // pins: extra places [{x, z, icon, edge}] (missions)
+  update(dt, view, yaw, coins, friends, pins = []) {
     const M = CONFIG.minimap;
     this.timer -= dt;
     if (this.timer > 0) return;
@@ -140,6 +141,7 @@ export class MiniMap {
     if (B) pin(B.door.x, B.door.z, '⛪');
     pin(shop[0], shop[1], '🎨');
     if (coins?.tower?.on && B) pin(B.top.x, B.top.z, '⭐', false); // the big coin on the tower
+    for (const p of pins) pin(p.x, p.z, p.icon, p.edge);
 
     // you: an arrow pointing up (the camera's way)
     ctx.fillStyle = M.colors.you;

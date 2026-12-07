@@ -50,6 +50,7 @@ export class Pedestrian {
     this.kb = new Knockback();
     this.act = null;
     this.fived = false; // gave this player a high five already (one coin each)
+    this.giver = null; this.keep = false; // missions: has a "!" / is waiting for you
     this.desired(this.pos);
     world.resolve(this.pos, this.circle.r);
     this.y = world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
@@ -77,6 +78,7 @@ export class Pedestrian {
     this.fleeT = P.fleeTime;
     this.mode = 'flee';
     this.act = null;
+    this.giver = null; this.keep = false;
     this.active = true;
     this.circle.x = this.pos.x; this.circle.z = this.pos.z;
   }
