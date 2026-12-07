@@ -161,11 +161,13 @@ class RemotePlayer {
       ch.setPose(null);
       ch.rig.rotation.x = 0;
     }
-    ch.group.visible = (!driving || riding) && !passenger;
+    const onTrain = passenger && this.rideWith === 99; // [23] = 100: sitting in the trencito (shown sitting)
+    ch.group.visible = ((!driving || riding) && !passenger) || onTrain;
     this.character.setHat(Math.max(0, Math.min(CONFIG.shop.hats.length, Math.round(B[20])))); // [20]: hat (0 = none)
     // [21]: bits: 1 = horn held, 2 = flashing the headlights
     const bits = Math.round(B[21]) | 0;
     this.horn = driving && (bits & 1) !== 0;
+    this.spraying = driving && (bits & 4) !== 0;
     if (bits & 2 && !this.flashing) V.lights.flash();
     this.flashing = (bits & 2) !== 0;
     V.lights.update(dt);
@@ -175,7 +177,11 @@ class RemotePlayer {
     this.emote = emote;
     this.emoteT = emote ? L(19) : 0;
     if (!emote) this.slapAt = -1;
-    if (!driving && !passenger) {
+    if (onTrain) {
+      poseBody(ch, L(1), L(2), L(3), ang(4), { tilt: 0, lift: 0, air: 0 });
+      ch.setPose({ legL: -1.45, legR: -1.45, armL: -0.4, armR: -0.4 });
+      this.prevPos = null;
+    } else if (!driving && !passenger) {
       const x = L(1), z = L(3);
       // knocked over: tilt and lift come straight from the newest snapshot (tumbling can't be interpolated)
       const kb = { tilt: B[14], lift: B[15], air: 0 };

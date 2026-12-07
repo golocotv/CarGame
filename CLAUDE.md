@@ -34,6 +34,9 @@ src/
     landmarks/        hand-built: basilica.js, cabildo.js, recova.js, monument.js
     props.js          trees, lamps, benches (InstancedMesh)
     paintshop.js      drive-through paint shop (stop inside, pick a color)
+    firestation.js    fire station, fire truck water cannon, fires around town
+    trencito.js       tourist road train round the plaza (timetable from the clock)
+    daynight.js       day/night cycle (sky, lights, stars, streetlights, headlights)
     roads.js          streets, sidewalks, curbs, plaza paving
   player/             character, walking, jumping, animation, emotes.js (wave, dance, clap, high five)
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive)

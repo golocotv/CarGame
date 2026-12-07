@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '18.0',
+  version: '19.0',
 
   dataUrl: 'data/city.json',
 
@@ -322,7 +322,7 @@ export const CONFIG = {
     firstTower: 20, // first time up the tower (plus the tower coin)
     kindNames: {
       own: 'tu auto', car: 'auto', taxi: 'taxi', pickup: 'camioneta', moto: 'moto', bike: 'bici',
-      bus: 'colectivo', ambulance: 'ambulancia', truck: 'camión', garbage: 'camión de basura',
+      bus: 'colectivo', ambulance: 'ambulancia', truck: 'camión', garbage: 'camión de basura', firetruck: 'autobomba',
     },
   },
 
@@ -359,6 +359,31 @@ export const CONFIG = {
     zoomRate: 40, // degrees of FOV per second while zooming
     mouseSensitivity: 0.0022,
     touchSensitivity: 0.004,
+  },
+
+  // Fire station (cuartel de bomberos) on the corner of 9 de Julio and Bartolomé Mitre: take the fire truck,
+  // spray water (F / 💧) and put out fires that break out around town
+  fireStation: {
+    at: [-15, 235], angleDeg: 196.7, // lot center; local +X points at 9 de Julio (the doors face it)
+    building: { x0: -10.5, x1: -0.8, width: 17, height: 7.5, tower: 13 },
+    truckAt: 4.6, // local x where the truck is parked (facing the street)
+    returnAfter: 90, // s the truck is left away from the station before it goes back
+    colors: { brick: '#A8382B', trim: '#EFE9DC', door: '#7A1F18', roof: '#5E5A55', light: '#FF3B30' },
+    water: { drops: 160, speed: 19, up: 5.5, life: 1.3, rate: 120, size: 0.22, color: '#9FD3FF', reach: 24, coneDeg: 22 },
+    fire: { every: [70, 160], radius: [60, 260], putOut: 4.5, reward: 25, flames: 14, smoke: 10 },
+  },
+
+  // Trencito turístico: a little road train round the plaza, stopping by the Basílica (timetable from the clock)
+  trencito: {
+    speed: 2.6, // m/s on average while moving (eased: up to twice that mid-way)
+    stopTime: 15, // s at the stop
+    wagons: 3, spacing: 5.0, // m between cars
+    cornerRadius: 10,
+    radius: 1.15, // collision circles
+    boardReach: 2.6, boardSpeed: 1.2, // m, m/s
+    seatY: 1.06, // bench height in a wagon
+    firstRide: 10, // coins
+    colors: { loco: '#2E7D4F', wagon: '#F2C14E', trim: '#B8312F', roof: '#B8312F' },
   },
 
   // Drive-through paint shop on the parking lot behind the Basílica (on Bartolomé Mitre)
@@ -520,6 +545,7 @@ export const CONFIG = {
       ambulance: { topSpeed: 20, accel: 3.0, wheelbase: 3.4, track: 1.75, cam: { distance: 8.5, pivotHeight: 1.9 } },
       truck: { topSpeed: 14, accel: 1.6, brake: 6, wheelbase: 4.2, track: 2.0, maxSteerDeg: 36, cam: { distance: 10.5, pivotHeight: 2.6 } },
       garbage: { topSpeed: 12, accel: 1.3, brake: 6, wheelbase: 4.6, track: 2.0, maxSteerDeg: 36, cam: { distance: 11.5, pivotHeight: 2.8 } },
+      firetruck: { topSpeed: 19, accel: 2.4, brake: 7, wheelbase: 4.5, track: 2.05, maxSteerDeg: 36, cam: { distance: 11.5, pivotHeight: 2.8 } },
       moto: {
         twoWheel: true, topSpeed: 22, accel: 4.5, brake: 9, reverseTopSpeed: 1.5, wheelbase: 1.35, track: 0,
         maxSteerDeg: 30, steerAtTopSpeed: 0.3, grip: 14, handbrakeGrip: 3, cam: { distance: 5, pivotHeight: 1.3 },
@@ -626,6 +652,11 @@ export const CONFIG = {
         length: 8.0, width: 2.4, height: 3.2, speed: [5, 7], accel: 1.0, decel: 3.5,
         circles: [-3.0, -1.5, 0, 1.5, 3.0], radius: 1.2, laneShift: 0,
         colors: ['#E8E4DA'], stops: { every: [60, 130], time: [3, 5] },
+      },
+      firetruck: { // only at the fire station (not in traffic)
+        length: 8.2, width: 2.45, height: 3.0, speed: [6, 9], accel: 1.2, decel: 3.5,
+        circles: [-3.1, -1.55, 0, 1.55, 3.1], radius: 1.22, laneShift: 0, siren: true,
+        colors: ['#C62828'],
       },
     },
     mainStreetBias: 6, // buses: how much more likely to turn into a main street than a side street

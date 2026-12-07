@@ -7,6 +7,7 @@ import { buildBuildings, buildingTop } from './buildings.js';
 import { buildProps } from './props.js';
 import { buildBasilica, basilicaSpots } from './landmarks/basilica.js';
 import { PaintShop } from './paintshop.js';
+import { FireStation } from './firestation.js';
 import { buildRecovas } from './landmarks/recova.js';
 import { buildMonument, monumentFootprint } from './landmarks/monument.js';
 
@@ -33,12 +34,15 @@ export async function loadCity() {
   group.add(buildMonument(lm.monument.pos, toBasilica));
   const paintShop = new PaintShop();
   group.add(paintShop.group);
+  const fireStation = new FireStation();
+  group.add(fireStation.group);
 
   group.traverse((o) => { if (o.isMesh) o.updateMatrix(); });
 
   const world = buildCollision(city, props.colliders, recovas ? recovas.piers : [], toBasilica);
   paintShop.addColliders(world);
-  const spots = { paintShop, basilica: lm.basilica ? basilicaSpots(lm.basilica) : null };
+  fireStation.addColliders(world);
+  const spots = { paintShop, fireStation, basilica: lm.basilica ? basilicaSpots(lm.basilica) : null };
   return { group, city, world, spots, lamps: props.colliders.lamps };
 }
 

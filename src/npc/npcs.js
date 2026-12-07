@@ -32,7 +32,7 @@ export class Npcs {
     for (const kind of KINDS) {
       const n = this.road ? N.counts[kind] || 0 : 0;
       this.meshes[kind] = new VehicleMeshes(kind, n);
-      this.meshes[kind].add(this.group);
+      if (n) this.meshes[kind].add(this.group); // (the fire truck isn't in traffic: no draw calls for it)
       for (let i = 0; i < n; i++) {
         const v = new Vehicle(kind, i);
         if (TWO_WHEEL.has(kind)) v.rider = N.counts.people + riders++;
@@ -251,6 +251,18 @@ export class Npcs {
   freeSlot(x, z) {
     return this.people.find((p) => !p.active && !p.keep) ||
       this.people.filter((p) => !p.keep && !p.giver).reduce((a, b) => (dist(a.pos, { x, z }) > dist(b.pos, { x, z }) ? a : b));
+  }
+
+  // the fire truck's water reaches people in a cone from (x, z) along (dx, dz): they run off waving their arms
+  soak(x, z, dx, dz, reach, coneDeg) {
+    const cos = Math.cos(THREE.MathUtils.degToRad(coneDeg));
+    for (const p of this.people) {
+      if (!p.active || p.knocked || p.mode === 'flee' || p.keep) continue;
+      const ex = p.pos.x - x, ez = p.pos.z - z, d = Math.hypot(ex, ez);
+      if (d < 2 || d > reach || (ex * dx + ez * dz) / d < cos) continue;
+      p.flee(this.walk, p.pos.x, p.pos.z, x, z, p.colors, this.world);
+      this.peopleMeshes.setColors(p.slot, p.colors);
+    }
   }
 
   // a passenger gets out at (x, z) and walks to the sidewalk

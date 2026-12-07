@@ -219,6 +219,8 @@
     body.riding #hint-foot { display: none; }
     #btn-horn { right: 24px; bottom: 152px; min-width: 64px; font-size: 26px; }
     #btn-flash { right: 104px; bottom: 152px; min-width: 64px; font-size: 24px; }
+    #btn-spray { display: none; right: 184px; bottom: 152px; min-width: 64px; font-size: 26px; }
+    body.firetruck #btn-spray { display: block; }
     body.debug #coins { top: 40px; }
     body.debug #minimap { top: 80px; }
     body.multi #paint, body.multi #hats { top: 44px; }
@@ -242,7 +244,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · T frases · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-ride">Vas de acompañante · E bajarte · T frases</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · L luces · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · T frases · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-ride">Vas de acompañante · E bajarte · T frases</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · L luces · F agua (autobomba) · E bajar · R reiniciar</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
   <div id="emotes">
     <button type="button" data-tap="emote0"></button><button type="button" data-tap="emote1"></button><button type="button" data-tap="emote2"></button><button type="button" data-tap="emote3"></button>
@@ -258,6 +260,7 @@
     <button id="btn-reset" class="btn" data-tap="reset" aria-label="Reiniciar">↺</button>
     <button id="btn-horn" class="btn" data-hold="horn" aria-label="Bocina">📯</button>
     <button id="btn-flash" class="btn" data-tap="flash" aria-label="Luces">💡</button>
+    <button id="btn-spray" class="btn" data-hold="spray" aria-label="Agua">💧</button>
   </div>
   <button id="btn-tower" class="btn" data-tap="interact">Bajar</button>
   <div id="paint">Taller de pintura · elegí un color<div class="paint-colors"></div><div class="paint-special"></div><small>Especiales con monedas · Teclas 1–8 · E para bajarte</small></div>

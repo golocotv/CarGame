@@ -131,6 +131,31 @@ function ambulance(K) {
   return { tint: tint.build(), fixed: fixed.build() };
 }
 
+// fire truck: red cab and body, white stripe, ladder on top, light bar
+function firetruck(K) {
+  const tint = new GeoBuilder(), fixed = new GeoBuilder();
+  const N = CONFIG.npc, glass = color(CONFIG.palette.glass), trim = color(N.vehicleTrim), tire = color(N.tire);
+  const white = color('#F2F0EA'), steel = color('#A9AEB3'), W = K.width, L = K.length, H = K.height, hw = W / 2, hl = L / 2;
+  const cabLen = 2.1, bodyH = H - 0.25;
+  tint.box(id, 0, (0.45 + H) / 2, hl - cabLen / 2, W, H - 0.45, cabLen, WHITE); // cab
+  tint.box(id, 0, (0.6 + bodyH) / 2, (hl - cabLen - hl) / 2 - 0.05, W, bodyH - 0.6, L - cabLen - 0.1, WHITE); // body
+  fixed.box(id, 0, H - 0.75, hl + 0.01, W - 0.25, 0.8, 0.02, glass);
+  for (const x of [-1, 1]) {
+    fixed.box(id, x * (hw + 0.01), H - 0.75, hl - cabLen / 2, 0.02, 0.7, cabLen - 0.5, glass);
+    fixed.box(id, x * (hw + 0.015), 1.25, -cabLen / 2, 0.02, 0.18, L - 0.3, white); // stripe
+    for (let k = 0; k < 3; k++) fixed.box(id, x * (hw + 0.02), 1.9, hl - cabLen - 1.2 - k * 1.5, 0.02, 0.9, 1.2, color('#9E2020')); // lockers
+  }
+  // ladder on the roof
+  for (const x of [-0.45, 0.45]) fixed.box(id, x, bodyH + 0.18, -0.6, 0.1, 0.1, L - 1.6, steel);
+  for (let z = -hl + 1.2; z < hl - 2.3; z += 0.55) fixed.box(id, 0, bodyH + 0.18, z, 0.9, 0.05, 0.06, steel);
+  fixed.box(id, 0, bodyH + 0.06, hl - cabLen - 0.4, 0.5, 0.25, 0.5, steel); // nozzle mount
+  for (const z of [-1, 1]) fixed.box(id, 0, 0.55, z * (hl + 0.04), W + 0.02, 0.22, 0.12, trim);
+  fixed.box(id, 0, H + SIREN.y - 0.06, hl - 1.25, 1.2, 0.05, 0.3, trim); // light bar base
+  lights(fixed, hw, hl, 0.85);
+  for (const x of [-1, 1]) for (const z of [hl - 1.2, -hl + 1.4, -hl + 2.6]) wheel(fixed, x * (hw - 0.15), 0.45, z, 0.45, 0.3, 8, tire);
+  return { tint: tint.build(), fixed: fixed.build() };
+}
+
 // delivery truck: cab in the paint color, white cargo box
 function truck(K) {
   return boxTruck(K, color('#EDEBE6'), 1.9);
@@ -217,7 +242,7 @@ export function tintVehicle(group, kind, c) {
   bakePaint(group.children[0].geometry, vehicleGeometry(kind).tint, c);
 }
 
-const BUILD = { car: sedan, pickup, moto, bike, taxi, bus, ambulance, truck, garbage };
+const BUILD = { car: sedan, pickup, moto, bike, taxi, bus, ambulance, truck, garbage, firetruck };
 const cache = new Map();
 
 // geometry of a vehicle kind: {tint (white, gets the paint color), fixed}; built once, shared

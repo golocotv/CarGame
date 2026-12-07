@@ -28,6 +28,8 @@ import { Missions } from './missions/missions.js';
 import { Races } from './races/races.js';
 import { CoinRush } from './races/rush.js';
 import { DayNight } from './world/daynight.js';
+import { WaterSpray, Fires, nozzle } from './world/firestation.js';
+import { Trencito } from './world/trencito.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -116,11 +118,13 @@ function enterTarget() {
     if (v) best = { npc: v };
   }
   if (!best) { const r = rideTarget(); if (r) best = { ride: r }; }
+  if (!best && train && train.speed < CONFIG.trencito.boardSpeed) { const w = train.wagonNear(player.pos.x, player.pos.z); if (w > 0) best = { train: w }; }
   return best;
 }
 
 function enterVehicle(target) {
   if (target.ride) { startRide(target.ride); return; }
+  if (target.train) { startRide({ isTrain: true, wagon: target.train, name: 'el trencito', circles: train.circles }); return; }
   if (target.npc) {
     // take it: the driver jumps out and runs off; the vehicle becomes yours
     const t = npcs.take(target.npc, player.pos.x, player.pos.z);
@@ -194,7 +198,7 @@ function dismount() {
 
 // keep only the last few borrowed vehicles; older ones leave (when you're not looking)
 function trimBorrowed() {
-  const borrowed = fleet.filter((v) => v !== car && v !== vehicle);
+  const borrowed = fleet.filter((v) => v !== car && v !== vehicle && !v.station);
   if (borrowed.length <= CONFIG.drive.maxBorrowed) return;
   const old = borrowed[0];
   if (npcs && npcs.visible(old.pos.x, old.pos.z, 6)) return;
@@ -324,7 +328,14 @@ function rideTarget() {
   return null;
 }
 
+const TRAIN_VIEW = { cam: { distance: 9, pivotHeight: 2.4 }, topSpeed: 6, size: { width: 1.8, length: 4.3, height: 2.9 } };
 function syncRideView(r) {
+  if (r.isTrain) {
+    const p = train.cars[r.wagon].userData.pose;
+    rideView.C = TRAIN_VIEW;
+    rideView.pos.x = p.x; rideView.pos.z = p.z; rideView.y = p.y; rideView.heading = p.h; rideView.speed = train.speed;
+    return;
+  }
   const g = r.vehicle.group;
   rideView.C = r.vehicle.spec;
   rideView.pos.x = g.position.x; rideView.pos.z = g.position.z; rideView.y = g.position.y;
@@ -337,16 +348,17 @@ function startRide(r) {
   fade(() => {
     rideWith = r;
     syncRideView(r);
-    player.object.visible = false;
+    if (r.isTrain) sitOnTrain(r.wagon); else player.object.visible = false;
     chasecam.reset(rideView, followcam.yaw);
     setState('riding');
-    toast(`Vas con ${r.name}`);
+    toast(r.isTrain ? '¡Paseo en trencito! Bajate cuando quieras' : `Vas con ${r.name}`);
+    if (r.isTrain && wallet.once('train')) setTimeout(() => award(CONFIG.trencito.firstRide, '¡Primer paseo en trencito!'), 1200);
   });
 }
 
 // forced: the driver got out or left the room
 function endRide(forced = false) {
-  if (!forced && rideView.speed > CONFIG.ride.exitMaxSpeed) { toast('Esperá que frene'); return; }
+  if (!forced && !rideWith?.isTrain && rideView.speed > CONFIG.ride.exitMaxSpeed) { toast('Esperá que frene'); return; }
   const C = rideView.C, f = rideView.fwd(), l = { x: f.z, z: -f.x };
   const spots = [[C.size.width / 2 + 0.7, 0], [-(C.size.width / 2 + 0.7), 0], [0, -C.size.length / 2 - 0.8], [0, C.size.length / 2 + 0.8]];
   let p = null;
@@ -357,6 +369,7 @@ function endRide(forced = false) {
   p = p || { x: rideView.pos.x + l.x * 2.5, z: rideView.pos.z + l.z * 2.5 };
   Sound.door();
   fade(() => {
+    if (rideWith?.isTrain) standUpFromTrain();
     player.placeAt(p.x, p.z, rideView.heading);
     player.object.visible = true;
     followcam.yaw = chasecam.yaw + chasecam.offsetYaw;
@@ -366,6 +379,25 @@ function endRide(forced = false) {
     setState('onFoot');
     if (forced) toast('Fin del viaje');
   });
+}
+
+// sitting on a bench in a trencito wagon (the character rides inside the wagon's mesh)
+function sitOnTrain(w) {
+  const ch = player.character, T = CONFIG.trencito;
+  train.cars[w].add(ch.group);
+  ch.group.position.set(0, T.seatY - PERSON_HIP * ch.scale, 0.35);
+  ch.group.rotation.set(0, 0, 0);
+  ch.tumble.position.set(0, 0, 0); ch.tumble.rotation.set(0, 0, 0);
+  ch.shadow.visible = false;
+  ch.setPose(SIT_POSE);
+  player.object.visible = true;
+}
+const SIT_POSE = { legL: -1.45, legR: -1.45, armL: -0.4, armR: -0.4 };
+function standUpFromTrain() {
+  const ch = player.character;
+  scene.add(ch.group);
+  ch.shadow.visible = true;
+  ch.setPose(null);
 }
 
 // ---------------------------------------------------------------- Basílica lookout
@@ -417,7 +449,7 @@ function updateSounds(dt, inp) {
   if (state === 'riding' && rideWith?.vehicle) Sound.engine('me', true, rideView.speed, 0.3, rideWith.vehicle.kind);
   else Sound.engine('me', driving, driving ? vehicle.speed : 0, driving && inp ? inp.throttle : 0, vehicle?.kind);
   Sound.horn('me-horn', driving && !!inp?.horn, vehicle?.kind);
-  Sound.siren('me-siren', driving && vehicle.kind === 'ambulance');
+  Sound.siren('me-siren', driving && (vehicle.kind === 'ambulance' || vehicle.kind === 'firetruck'));
   if (driving && inp?.flash) vehicle.lights.flash();
   // friends: horns and sirens
   const keep = new Set();
@@ -429,7 +461,7 @@ function updateSounds(dt, inp) {
     r.wasMine = mine;
     const g = r.vehicle.group.position;
     Sound.horn(`r${r.id}`, !!r.horn, r.vehicle.kind, g.x, g.z);
-    if (r.driving && r.vehicle.kind === 'ambulance') { Sound.siren(`rs${r.id}`, true, g.x, g.z); keep.add(`rs${r.id}`); }
+    if (r.driving && (r.vehicle.kind === 'ambulance' || r.vehicle.kind === 'firetruck')) { Sound.siren(`rs${r.id}`, true, g.x, g.z); keep.add(`rs${r.id}`); }
   }
   // ambulances in traffic
   if (npcs) npcs.vehicles.forEach((v, i) => {
@@ -461,6 +493,58 @@ let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
 let dayNight = null;
+let train = null, stationTruck = null, fires = null, spraying = false, sprayT = 0;
+const water = new WaterSpray(), friendWater = new WaterSpray();
+scene.add(water.mesh, friendWater.mesh);
+
+// moving things that aren't traffic: friends and the trencito
+function movers() {
+  const out = remotes ? remotes.circles() : [];
+  if (train) out.push(...train.circles);
+  return out;
+}
+
+// fire truck: spray water (F / 💧), put out fires, soak people; the station's truck goes back when left
+function updateFireTruck(dt, inp) {
+  const S = CONFIG.fireStation, W = S.water;
+  spraying = state === 'driving' && vehicle?.kind === 'firetruck' && !!inp?.spray && !switching;
+  document.body.classList.toggle('firetruck', state === 'driving' && vehicle?.kind === 'firetruck');
+  if (spraying) {
+    const n = nozzle(vehicle);
+    water.emit(dt, n.from, n.dx, n.dz);
+    sprayT -= dt;
+    if (sprayT <= 0) { sprayT = 0.25; Sound.spray(0.3); npcs?.soak(n.from.x, n.from.z, n.dx, n.dz, W.reach, W.coneDeg); }
+    const hit = fires?.hose(dt, n.from, n.dx, n.dz);
+    if (hit === 'out') award(S.fire.reward, '¡Apagaste el incendio!');
+  }
+  water.update(dt);
+  // friends spraying
+  if (remotes) for (const r of remotes.list.values()) {
+    if (!r.spraying || r.vehicle?.kind !== 'firetruck') continue;
+    const g = r.vehicle.group, h = g.rotation.y;
+    const n = nozzle({ pos: g.position, y: g.position.y, fwd: () => ({ x: Math.sin(h), z: Math.cos(h) }) });
+    friendWater.emit(dt, n.from, n.dx, n.dz);
+  }
+  friendWater.update(dt);
+  // fires around town
+  if (fires && player) {
+    const ev = fires.update(dt, mePos());
+    if (ev === 'start') { toast('🔥 ¡Incendio! Buscá la autobomba en el cuartel de bomberos'); Sound.bells(fires.fire.x, fires.fire.z, 1); }
+    if (ev === 'gone') toast('El incendio se apagó solo');
+  }
+  // the station's truck goes back home when it's been left somewhere for a while (and nobody's looking)
+  if (stationTruck && stationTruck !== vehicle) {
+    const sp = spots.fireStation.truckSpot();
+    const away = Math.hypot(stationTruck.pos.x - sp.x, stationTruck.pos.z - sp.z) > 12;
+    stationTruck.awayT = away ? (stationTruck.awayT || 0) + dt : 0;
+    if (stationTruck.awayT > S.returnAfter && !(npcs && npcs.visible(stationTruck.pos.x, stationTruck.pos.z, 6))) {
+      stationTruck.awayT = 0;
+      stationTruck.pos.x = sp.x; stationTruck.pos.z = sp.z; stationTruck.heading = sp.heading;
+      stationTruck.vel.x = stationTruck.vel.z = 0; stationTruck.speed = 0;
+      stationTruck.sync(0);
+    }
+  }
+}
 let minimap = null, missions = null, missionPins = [], races = null, rush = null;
 const rushEl = document.getElementById('rush');
 
@@ -493,6 +577,13 @@ function updateRaces(dt) {
   rushEl.textContent = res.banner;
 }
 const _dir = new THREE.Vector3();
+function firePins() {
+  const out = [];
+  if (spots?.fireStation) { const d = spots.fireStation.door; out.push({ x: d.x, z: d.z, icon: '🚒', edge: !!fires?.fire }); }
+  if (fires?.fire) out.push({ x: fires.fire.x, z: fires.fire.z, icon: '🔥', edge: true });
+  if (train) { const p = train.cars[0].position; out.push({ x: p.x, z: p.z, icon: '🚂', edge: false }); }
+  return out;
+}
 function updateMiniMap(dt) {
   if (!minimap || !player) return;
   const at = state === 'driving' && vehicle ? vehicle.pos : state === 'riding' ? rideView.pos : player.pos;
@@ -503,7 +594,7 @@ function updateMiniMap(dt) {
     const g = r.character.group.visible && r.character.group.parent === r.group ? r.character.group.position : r.vehicle.group.position;
     friends.push({ x: g.x, z: g.z });
   }
-  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, [...missionPins, ...(races ? races.pins() : [])]);
+  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, [...missionPins, ...(races ? races.pins() : []), ...firePins()]);
 }
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
@@ -611,8 +702,19 @@ async function boot() {
     scene.add(missions.group);
     races = new Races(city, world, { award, toast, sound: Sound, wallet });
     scene.add(races.group);
+    if (spots?.fireStation) {
+      const sp = spots.fireStation.truckSpot();
+      stationTruck = new Car(world, city, { kind: 'firetruck', paint: CONFIG.npc.kinds.firetruck.colors[0], at: { ...sp, speed: 0 } });
+      stationTruck.station = true; // never trimmed away; drives back home when left
+      scene.add(stationTruck.object);
+      fleet.push(stationTruck);
+      fires = new Fires(city);
+      scene.add(fires.group);
+    }
+    const lap = races.list.find((r) => r.id === 'plaza');
+    if (lap && spots?.basilica) { train = new Trencito([lap.start, ...lap.cps], spots.basilica.door, world); scene.add(train.group); }
     scene.add(car.object);
-    fleet = [car];
+    fleet = [car, ...fleet.filter((v) => v.station)]; // your car, plus the fire station's truck
     chasecam = new ChaseCam(camera, world);
     towercam = new TowerCam(camera);
     if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
@@ -678,7 +780,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -697,6 +799,7 @@ function sendState(dt) {
   // on the tower the others see you standing up there, facing where you look
   const top = state === 'tower' ? spots.basilica.top : null;
   const me = top ? [top.x, top.y - CONFIG.tower.eye, top.z, towercam.heading, 0]
+    : state === 'riding' && rideWith?.isTrain ? [rideView.pos.x, rideView.y + CONFIG.trencito.seatY - PERSON_HIP * p.character.scale, rideView.pos.z, rideView.heading, 0]
     : state === 'riding' ? [rideView.pos.x, rideView.y, rideView.pos.z, rideView.heading, 0]
     : [p.pos.x, p.y + p.air, p.pos.z, p.heading, Math.hypot(p.vel.x, p.vel.z)];
   net.sendState([
@@ -707,9 +810,9 @@ function sendState(dt) {
     VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
     p.emote && state === 'onFoot' ? CONFIG.emotes.list.indexOf(p.emote.name) + 1 : 0, p.emote ? r(p.emote.t) : 0,
     wallet.hat, // hat (0 = none)
-    (state === 'driving' && lastInp?.horn ? 1 : 0) | (vehicle?.lights.flashT > 0 ? 2 : 0), // horn, headlight flash
+    (state === 'driving' && lastInp?.horn ? 1 : 0) | (vehicle?.lights.flashT > 0 ? 2 : 0) | (spraying ? 4 : 0), // horn, flash, water
     saying + 1, // quick-chat bubble (0 = none)
-    state === 'riding' && rideWith ? rideWith.id + 1 : 0, // whose vehicle we're in
+    state === 'riding' && rideWith ? (rideWith.isTrain ? 100 : rideWith.id + 1) : 0, // whose vehicle we're in (100: the trencito)
     races?.active ? races.list.indexOf(races.active.race) + 1 : 0, // racing
     races?.last ? races.last.race + 1 : 0, races?.last ? Math.min(5000, Math.round(races.last.time * 10)) : 0, (races?.finishes || 0) % 1000,
     ...(rush ? rush.stateBits() : [0, 0, 0, 0, 0]), // coin race: round and coins taken
@@ -737,7 +840,7 @@ renderer.setAnimationLoop(() => {
     const F = CONFIG.followCam;
     const inp = frameInp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
-    const humans = remotes ? remotes.circles() : [];
+    const humans = movers();
     npcs?.update(dt, { focus: player.pos, camera, fleet, player, others: humans });
     const others = npcs ? npcs.circlesNear(player.pos.x, player.pos.z, 6) : [];
     if (!player.knocked) hitByVehicle([...others, ...humans]);
@@ -746,7 +849,7 @@ renderer.setAnimationLoop(() => {
     const target = player.knocked ? null : enterTarget();
     const door = !target && !player.knocked && nearTowerDoor();
     document.body.classList.toggle('near-car', !!target || door);
-    enterEl.textContent = door ? 'Subir a la torre' : 'Subir';
+    enterEl.textContent = door ? 'Subir a la torre' : target?.train ? 'Subir al trencito' : 'Subir';
     if (inp.interact && !switching) {
       if (target) enterVehicle(target);
       else if (door) enterTower();
@@ -762,9 +865,10 @@ renderer.setAnimationLoop(() => {
     const F = CONFIG.chaseCam;
     const inp = frameInp = lastInp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
-    const humans = remotes ? remotes.circles() : [];
+    const humans = movers();
     npcs?.update(dt, { focus: vehicle.pos, camera, fleet, player: null, others: humans });
     const dyn = [...(npcs ? npcs.circlesNear(vehicle.pos.x, vehicle.pos.z, 14, false) : []), ...humans, ...fleetCircles(vehicle)];
+    // (humans includes the trencito)
     const painting = !!spots?.paintShop?.job;
     vehicle.update(dt, switching || painting ? null : inp, dyn);
     updatePaintShop(dt, inp);
@@ -779,14 +883,15 @@ renderer.setAnimationLoop(() => {
     const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     frameInp = inp;
     remotes?.update(dt);
-    const r = rideWith && remotes?.list.get(rideWith.id);
-    if (!r || !r.driving) { if (!switching) endRide(true); }
+    const r = rideWith?.isTrain ? rideWith : rideWith && remotes?.list.get(rideWith.id);
+    if (!r || (!r.isTrain && !r.driving)) { if (!switching) endRide(true); }
     else {
       syncRideView(r);
       player.pos.x = rideView.pos.x; player.pos.z = rideView.pos.z;
-      collectCoins(r.circles);
+      collectCoins(r.isTrain ? [{ x: rideView.pos.x, z: rideView.pos.z, r: 1.5 }] : r.circles);
+      if (r.isTrain) player.character.setPose(SIT_POSE);
     }
-    const humans = remotes ? remotes.circles() : [];
+    const humans = movers();
     npcs?.update(dt, { focus: player.pos, camera, fleet, player: null, others: humans });
     for (const v of fleet) v.update(dt, null);
     chasecam.update(dt, inp, rideView);
@@ -795,7 +900,7 @@ renderer.setAnimationLoop(() => {
     const T = CONFIG.tower;
     const inp = frameInp = input.read({ mouse: T.mouseSensitivity, touch: T.touchSensitivity });
     remotes?.update(dt);
-    const humans = remotes ? remotes.circles() : [];
+    const humans = movers();
     npcs?.update(dt, { focus: player.pos, camera, fleet, player: null, others: humans });
     for (const v of fleet) v.update(dt, null);
     towercam.update(dt, inp);
@@ -806,6 +911,8 @@ renderer.setAnimationLoop(() => {
     missionPins = missions.update(dt, { state, player, vehicle, ok: frameInp?.ok, racing: !!races?.active });
   }
   updateRaces(dt);
+  if (train && train.update() === 'depart') { const p = train.cars[0].position; Sound.trainHorn(p.x, p.z); }
+  updateFireTruck(dt, frameInp);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);
