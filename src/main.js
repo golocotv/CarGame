@@ -19,6 +19,7 @@ import { SEATS, PERSON_HIP } from './npc/models.js';
 import { VEHICLE_KINDS, paintIndex } from './net/remotes.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
+for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
 const R = CONFIG.render;
 
 const canvas = document.getElementById('game');

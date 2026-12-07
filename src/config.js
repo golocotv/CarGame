@@ -1,6 +1,10 @@
 // Every tunable value lives here (CLAUDE.md rule 4).
 
 export const CONFIG = {
+  // game version, shown in the lobby and the corner label. Bump it with every change players can see
+  // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
+  version: '9.0',
+
   dataUrl: 'data/city.json',
 
   render: {

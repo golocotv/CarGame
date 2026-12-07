@@ -1,0 +1,16 @@
+# Changelog
+
+The version is shown in the lobby and in the bottom-right corner of the game (`CONFIG.version` in `src/config.js`).
+Each version is tagged in git (`v9.0`, …). New feature = next whole number; fix or tweak = +0.1.
+
+| Version | What's new |
+|---|---|
+| 9.0 | Paint shop behind the Basílica (drive in, pick a color); lookout on top of a Basílica tower |
+| 8.0 | Take and drive any vehicle (cars, taxis, colectivos, ambulance, trucks, motos, bikes); Parque Ameghino streets visible |
+| 7.0 | Rooms through a public relay (work on any network); cars send people flying, they get back up |
+| 6.0 | Lobby (name, look, clothes, car color) and multiplayer rooms |
+| 5.0 | Traffic and people walking around town |
+| 4.0 | Drivable car, get in and out |
+| 3.0 | Walking character with collision |
+| 2.0 | The whole town around the plaza |
+| 1.0 | Plaza Belgrano, the Basílica, recovas and monument; free-fly camera |

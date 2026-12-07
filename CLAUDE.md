@@ -12,6 +12,8 @@ A low-poly 3D copy of central Luján (Plaza Belgrano) that you can walk around a
 4. **All tunable numbers live in `src/config.js`** (speeds, camera distances, colors, sizes). Never hard-code them elsewhere.
 5. **Never edit `data/raw/`.** It holds the original OpenStreetMap export.
 6. **Commit after each working step** with a short message saying what works now.
+   When the change is something players can see, bump `CONFIG.version` (new feature: next whole number, e.g. 9.0 → 10.0;
+   fix or tweak: +0.1), add a line to `CHANGELOG.md`, and tag the commit `vX.Y`.
 7. **Performance is a feature.** Check the budget below before adding geometry.
 
 ## Stack
