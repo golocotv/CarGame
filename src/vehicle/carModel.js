@@ -16,9 +16,10 @@ export function frustum(b, y0, y1, bottom, top, col) {
     [B[0], B[3], T[3], T[0]], [B[1], B[2], T[2], T[1]],
   ];
   for (const f of faces) {
+    const fcol = Array.isArray(col) ? col[faces.indexOf(f)] : col;
+    if (fcol === null) continue; // face left to another builder
     const fc = f.reduce((s, p) => s.add(p.clone()), new THREE.Vector3()).multiplyScalar(0.25).sub(c);
-    if (Array.isArray(col)) b.quad(f[0], f[1], f[2], f[3], col[faces.indexOf(f)], fc);
-    else b.quad(f[0], f[1], f[2], f[3], col, fc);
+    b.quad(f[0], f[1], f[2], f[3], fcol, fc);
   }
 }
 
@@ -38,14 +39,19 @@ export class CarModel {
     this.body = new THREE.Group(); // pitches/rolls with the suspension
     this.group.add(this.body);
 
-    const b = new GeoBuilder();
+    // painted parts are white in their own mesh, tinted by the material color (repainting = one color change)
+    const b = new GeoBuilder(), pb = new GeoBuilder();
+    const white = color('#FFFFFF');
     // lower body, slightly narrower hood/trunk tops for a boxy wedge
-    frustum(b, yb0, yb1, [hw, -hl, hl], [hw - 0.03, -hl + 0.05, hl - 0.08], body);
+    frustum(pb, yb0, yb1, [hw, -hl, hl], [hw - 0.03, -hl + 0.05, hl - 0.08], white);
     // greenhouse: glass sides/front/back, body-colored roof (face order: bottom, top, back, front, left, right)
-    frustum(b, yb1, H, [hw - 0.08, -1.25, 0.95], [hw - 0.2, -0.95, 0.35],
-      [body, body, glass, glass, glass, glass]);
-    b.box(id, 0, H + 0.02, -0.3, W - 0.42, 0.04, 1.28, body); // roof skin
-    for (const x of [-1, 1]) b.box(id, x * (hw - 0.14), (yb1 + H) / 2, -0.3, 0.05, H - yb1, 0.12, body); // B-pillars
+    const gb = [hw - 0.08, -1.25, 0.95], gt = [hw - 0.2, -0.95, 0.35];
+    frustum(pb, yb1, H, gb, gt, [white, white, null, null, null, null]);
+    frustum(b, yb1, H, gb, gt, [null, null, glass, glass, glass, glass]);
+    pb.box(id, 0, H + 0.02, -0.3, W - 0.42, 0.04, 1.28, white); // roof skin
+    for (const x of [-1, 1]) pb.box(id, x * (hw - 0.14), (yb1 + H) / 2, -0.3, 0.05, H - yb1, 0.12, white); // B-pillars
+    this.paintMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: body });
+    this.body.add(new THREE.Mesh(pb.build(), this.paintMaterial));
     // bumpers, grille, wheel arches
     b.box(id, 0, 0.42, hl + 0.04, W + 0.02, 0.18, 0.12, trim);
     b.box(id, 0, 0.42, -hl - 0.04, W + 0.02, 0.18, 0.12, trim);

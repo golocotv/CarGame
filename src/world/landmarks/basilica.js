@@ -45,29 +45,51 @@ function pointedArchShape(w, h) {
   return s;
 }
 
+// Local frame: +X points from the apse toward the facade, and the facade faces the monument (origin).
+function layout(lm) {
+  const C = CONFIG.basilica;
+  let angle = lm.angle;
+  const a = THREE.MathUtils.degToRad(angle);
+  const toOrigin = -lm.center[0] * Math.cos(a) - lm.center[1] * Math.sin(a);
+  if (toOrigin < 0) angle += 180;
+  const F = frameMatrix(lm.center[0], lm.center[1], angle);
+  const L = lm.length, W = lm.width;
+  const naveW = W * C.naveWidthFrac;
+  const T = C.towerSize;
+  return { F, angle, L, W, naveW, T, xF: L / 2 - 1, zTower: naveW / 2 + T / 2 - 3 };
+}
+
+// Where you walk in (in front of the main door) and where you stand on top of a front tower, in world space.
+// door: {x, z, out: unit vector away from the facade}; top: {x, y, z, yaw (looking out over the plaza)}
+export function basilicaSpots(lm) {
+  const C = CONFIG.basilica, Tw = CONFIG.tower;
+  const { F, angle, T, xF, zTower } = layout(lm);
+  const w = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(F);
+  const a = THREE.MathUtils.degToRad(angle);
+  const out = { x: Math.cos(a), z: Math.sin(a) };
+  const door = w(lm.length / 2 + Tw.doorOut, 0, 0);
+  // the tower further north (−Z)
+  const towers = [-1, 1].map((s) => w(xF - T / 2 + 1 + T / 2 - Tw.edgeInset, C.towerHeight + Tw.eye, s * zTower));
+  const top = towers[0].z < towers[1].z ? towers[0] : towers[1];
+  return {
+    door: { x: door.x, z: door.z, out },
+    top: { x: top.x, y: top.y, z: top.z, yaw: Math.atan2(-out.x, -out.z) },
+  };
+}
+
 export function buildBasilica(lm) {
   const C = CONFIG.basilica;
   const P = CONFIG.palette;
   const stone = color(P.stone), shadow = color(P.stoneShadow);
   const glass = color(P.glass), wood = color(P.wood);
 
-  // Local frame: +X points from the apse toward the facade, and the facade faces the monument (origin).
-  let angle = lm.angle;
-  const a = THREE.MathUtils.degToRad(angle);
-  const toOrigin = -lm.center[0] * Math.cos(a) - lm.center[1] * Math.sin(a);
-  if (toOrigin < 0) angle += 180;
-  const F = frameMatrix(lm.center[0], lm.center[1], angle);
-
-  const L = lm.length, W = lm.width;
+  const { F, L, W, naveW, T, xF, zTower } = layout(lm);
   const b = new GeoBuilder({ baseShade: true });
   const box = (x, y, z, sx, sy, sz, col) => b.box(F, x, y, z, sx, sy, sz, col);
 
-  const naveW = W * C.naveWidthFrac;
   const aisleW = W * C.aisleWidthFrac;
   const naveLen = L * C.naveLengthFrac;
-  const xF = L / 2 - 1; // facade plane
   const xB = xF - naveLen; // back of nave, apse starts here
-  const T = C.towerSize;
 
   // nave + roof
   box((xF + xB) / 2, C.naveWallHeight / 2, 0, naveLen, C.naveWallHeight, naveW, stone);
@@ -91,7 +113,6 @@ export function buildBasilica(lm) {
   b.geometry(new THREE.ConeGeometry(r + 0.6, C.naveRoofRise, n, 1, true, Math.PI, Math.PI), F.clone().multiply(coneM), shadow);
 
   // twin towers + spires + corner pinnacles
-  const zTower = naveW / 2 + T / 2 - 3;
   const spireH = C.spireHeight - C.towerHeight;
   for (const side of [-1, 1]) {
     const z = side * zTower;

@@ -27,6 +27,14 @@ export function loadSaved() {
   }
 }
 
+// the paint shop repainted your own car: keep that color in the saved look
+export function rememberCarColor(hex) {
+  const i = CONFIG.avatar.carColors.indexOf(hex);
+  if (i < 0) return;
+  const saved = loadSaved();
+  save(saved.name, { ...saved.look, car: i });
+}
+
 function save(name, look) {
   try { localStorage.setItem(CONFIG.avatar.storageKey, JSON.stringify({ name, look })); } catch { /* private mode: fine */ }
 }

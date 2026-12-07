@@ -1,4 +1,5 @@
-// Boot + game loop. State: onFoot (player + follow camera) <-> driving (car + chase camera); fly = debug (?debug&fly).
+// Boot + game loop. State: onFoot (player + follow camera) <-> driving (car + chase camera);
+// tower (lookout on the Basílica, from its door); fly = debug (?debug&fly).
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { loadCity } from './world/city.js';
@@ -8,9 +9,10 @@ import { FollowCam } from './camera/followcam.js';
 import { Player } from './player/player.js';
 import { Car } from './vehicle/car.js';
 import { ChaseCam } from './camera/chasecam.js';
+import { TowerCam } from './camera/towercam.js';
 import { DebugOverlay } from './ui/debug.js';
 import { Npcs } from './npc/npcs.js';
-import { Lobby, loadSaved } from './ui/lobby.js';
+import { Lobby, loadSaved, rememberCarColor } from './ui/lobby.js';
 import { Remotes } from './net/remotes.js';
 import { resolveLook } from './player/look.js';
 import { SEATS, PERSON_HIP } from './npc/models.js';
@@ -55,7 +57,7 @@ let flycam = null, player = null, followcam = null, car = null, chasecam = null,
 let switching = false;
 
 function setState(next) {
-  document.body.classList.remove('onFoot', 'driving', 'fly');
+  document.body.classList.remove('onFoot', 'driving', 'fly', 'tower');
   document.body.classList.add(next);
   state = next;
 }
@@ -186,17 +188,98 @@ function fleetCircles(but) {
   return out;
 }
 
+// ---------------------------------------------------------------- Basílica lookout
+function nearTowerDoor() {
+  const d = spots?.basilica?.door;
+  return !!d && Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < CONFIG.tower.reach;
+}
+
+function enterTower() {
+  fade(() => {
+    player.object.visible = false;
+    towercam.start(spots.basilica.top);
+    setState('tower');
+    toast(isPhone ? 'Arrastrá para mirar · joystick para el zoom' : 'Mirá con el mouse · W/S zoom · E bajar');
+  });
+}
+
+function exitTower() {
+  fade(() => {
+    const d = spots.basilica.door, h = Math.atan2(d.out.x, d.out.z);
+    player.placeAt(d.x, d.z, h);
+    player.object.visible = true;
+    followcam.yaw = h + Math.PI;
+    camera.fov = CONFIG.render.fov;
+    camera.updateProjectionMatrix();
+    setState('onFoot');
+  });
+}
+
+// ---------------------------------------------------------------- paint shop: stop inside, pick a color
+const paintEl = document.getElementById('paint');
+let paintDone = false, paintMenu = false, paintWarned = false;
+CONFIG.avatar.carColors.forEach((hex, i) => {
+  const b = document.createElement('button');
+  b.className = 'lb-swatch';
+  b.type = 'button';
+  b.style.background = hex;
+  b.dataset.hex = hex;
+  b.setAttribute('aria-label', `Color ${i + 1}`);
+  b.addEventListener('click', (e) => { e.stopPropagation(); choosePaint(hex); });
+  paintEl.querySelector('.paint-colors').appendChild(b);
+});
+
+function showPaintMenu(on) {
+  if (on === paintMenu) return;
+  paintMenu = on;
+  document.body.classList.toggle('paint-menu', on);
+  if (on) {
+    for (const b of paintEl.querySelectorAll('.lb-swatch')) b.classList.toggle('sel', b.dataset.hex === vehicle.paint);
+    document.exitPointerLock?.(); // the mouse is needed to click a color
+  }
+}
+
+function choosePaint(hex) {
+  const shop = spots?.paintShop;
+  if (!paintMenu || !vehicle || !shop || shop.job) return;
+  showPaintMenu(false);
+  shop.start(vehicle, hex);
+}
+
+function updatePaintShop(dt, inp) {
+  const shop = spots?.paintShop;
+  if (!shop) return;
+  const job = shop.job;
+  if (job) {
+    if (shop.update(dt)) {
+      paintDone = true;
+      toast('¡Quedó como nuevo!');
+      if (job.car === car) rememberCarColor(car.paint); // your own car keeps the color next time
+    }
+    return;
+  }
+  const inside = shop.inside(vehicle.pos.x, vehicle.pos.z);
+  if (!inside) { paintDone = false; paintWarned = false; showPaintMenu(false); return; }
+  const slow = Math.abs(vehicle.speed) < CONFIG.paintShop.maxSpeed;
+  if (!paintDone && !slow && !paintWarned) { paintWarned = true; toast('Taller de pintura: frená para elegir color'); }
+  showPaintMenu(!paintDone && slow);
+  const hex = CONFIG.avatar.carColors[inp.pick];
+  if (paintMenu && hex) choosePaint(hex); // number keys on a keyboard
+}
+
 // ---------------------------------------------------------------- boot: lobby (city loads meanwhile), then the game
 let net = null, remotes = null, sendTimer = 0;
-let world_ = null, cityData = null;
+let world_ = null, cityData = null, spots = null, towercam = null;
 const roomEl = document.getElementById('room');
+const enterEl = document.getElementById('enter');
 
 async function boot() {
   const cityLoad = loadCity();
   // debug shortcuts skip the lobby and use the saved look
   const skipLobby = params.has('debug') && (params.has('fly') || params.has('drive') || params.has('nolobby'));
   const choice = skipLobby ? { ...loadSaved(), net: null } : await new Lobby().show();
-  const { group, city, world } = await cityLoad;
+  const { group, city, world, spots: sp } = await cityLoad;
+  spots = sp;
   scene.add(group);
   if (state === 'fly') {
     flycam = new FlyCam(camera, city.meta.box);
@@ -216,6 +299,7 @@ async function boot() {
     scene.add(car.object);
     fleet = [car];
     chasecam = new ChaseCam(camera, world);
+    towercam = new TowerCam(camera);
     if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
       npcs = new Npcs(city, world);
       scene.add(npcs.group);
@@ -274,7 +358,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, choosePaint, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -290,9 +374,13 @@ function sendState(dt) {
   sendTimer = 0;
   const r = (v) => Math.round(v * 100) / 100;
   const p = player, c = vehicle || car;
+  // on the tower the others see you standing up there, facing where you look
+  const top = state === 'tower' ? spots.basilica.top : null;
+  const me = top ? [top.x, top.y - CONFIG.tower.eye, top.z, towercam.heading, 0]
+    : [p.pos.x, p.y + p.air, p.pos.z, p.heading, Math.hypot(p.vel.x, p.vel.z)];
   net.sendState([
     state === 'driving' ? 1 : 0,
-    r(p.pos.x), r(p.y + p.air), r(p.pos.z), r(p.heading), r(Math.hypot(p.vel.x, p.vel.z)),
+    ...me.map(r),
     r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
     r(p.tilt), r(p.lift), // tumbling after being hit by a car
     VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
@@ -323,8 +411,13 @@ renderer.setAnimationLoop(() => {
     player.update(dt, inp, followcam.yaw, [...fleetCircles(null), ...others, ...humans]);
     for (const v of fleet) v.update(dt, null);
     const target = player.knocked ? null : enterTarget();
-    document.body.classList.toggle('near-car', !!target);
-    if (inp.interact && target && !switching) enterVehicle(target);
+    const door = !target && !player.knocked && nearTowerDoor();
+    document.body.classList.toggle('near-car', !!target || door);
+    enterEl.textContent = door ? 'Subir a la torre' : 'Subir';
+    if (inp.interact && !switching) {
+      if (target) enterVehicle(target);
+      else if (door) enterTower();
+    }
     if (!switching) player.object.visible = !followcam.update(dt, inp, player.position);
     trimBorrowed();
   } else if (vehicle && state === 'driving') {
@@ -334,12 +427,23 @@ renderer.setAnimationLoop(() => {
     const humans = remotes ? remotes.circles() : [];
     npcs?.update(dt, { focus: vehicle.pos, camera, fleet, player: null, others: humans });
     const dyn = [...(npcs ? npcs.circlesNear(vehicle.pos.x, vehicle.pos.z, 14, false) : []), ...humans, ...fleetCircles(vehicle)];
-    vehicle.update(dt, switching ? null : inp, dyn);
+    const painting = !!spots?.paintShop?.job;
+    vehicle.update(dt, switching || painting ? null : inp, dyn);
+    updatePaintShop(dt, inp);
     for (const v of fleet) if (v !== vehicle) v.update(dt, null);
     if (vehicle.twoWheel) ridePose(vehicle, dt);
     if (inp.reset && !switching) vehicle.reset();
-    if (inp.interact && !switching) exitVehicle();
+    if (inp.interact && !switching && !painting) { showPaintMenu(false); exitVehicle(); }
     chasecam.update(dt, inp, vehicle);
+  } else if (state === 'tower') {
+    const T = CONFIG.tower;
+    const inp = input.read({ mouse: T.mouseSensitivity, touch: T.touchSensitivity });
+    remotes?.update(dt);
+    const humans = remotes ? remotes.circles() : [];
+    npcs?.update(dt, { focus: player.pos, camera, fleet, player: null, others: humans });
+    for (const v of fleet) v.update(dt, null);
+    towercam.update(dt, inp);
+    if (inp.interact && !switching) exitTower();
   }
   if (player) sendState(dt);
   sky.position.copy(camera.position);

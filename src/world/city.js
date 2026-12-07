@@ -5,7 +5,8 @@ import { CollisionWorld } from '../collision.js';
 import { buildRoads } from './roads.js';
 import { buildBuildings, buildingTop } from './buildings.js';
 import { buildProps } from './props.js';
-import { buildBasilica } from './landmarks/basilica.js';
+import { buildBasilica, basilicaSpots } from './landmarks/basilica.js';
+import { PaintShop } from './paintshop.js';
 import { buildRecovas } from './landmarks/recova.js';
 import { buildMonument, monumentFootprint } from './landmarks/monument.js';
 
@@ -30,11 +31,15 @@ export async function loadCity() {
     ? THREE.MathUtils.radToDeg(Math.atan2(lm.basilica.center[1] - lm.monument.pos[1], lm.basilica.center[0] - lm.monument.pos[0]))
     : 0;
   group.add(buildMonument(lm.monument.pos, toBasilica));
+  const paintShop = new PaintShop();
+  group.add(paintShop.group);
 
   group.traverse((o) => { if (o.isMesh) o.updateMatrix(); });
 
   const world = buildCollision(city, props.colliders, recovas ? recovas.piers : [], toBasilica);
-  return { group, city, world };
+  paintShop.addColliders(world);
+  const spots = { paintShop, basilica: lm.basilica ? basilicaSpots(lm.basilica) : null };
+  return { group, city, world, spots };
 }
 
 function buildCollision(city, propColliders, piers, monumentAngle) {

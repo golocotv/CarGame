@@ -163,6 +163,39 @@ export const CONFIG = {
     buttressHeight: 22,
   },
 
+  // Basílica lookout: walk to the front door, go up the north-front tower and look over the town
+  tower: {
+    doorOut: 4, // the door spot is this far in front of the facade (m)
+    reach: 6, // how close to the door spot the player must be
+    eye: 1.7, // eye height above the tower top
+    edgeInset: 0.6, // stand this far inside the tower's front edge
+    pitchMinDeg: -70,
+    pitchMaxDeg: 25,
+    startPitchDeg: -18,
+    fovMin: 18, // zoomed in (binoculars)
+    zoomRate: 40, // degrees of FOV per second while zooming
+    mouseSensitivity: 0.0022,
+    touchSensitivity: 0.004,
+  },
+
+  // Drive-through paint shop on the parking lot behind the Basílica (on Bartolomé Mitre)
+  paintShop: {
+    at: [-100.7, 165.3], // center of the booth
+    angleDeg: 18, // booth axis (drive-through direction), degrees from +X toward +Z: parallel to the street
+    length: 15,
+    width: 7.6,
+    height: 5.4, // clear height inside (fits a colectivo)
+    wall: 0.4,
+    roof: 0.4,
+    overhang: 0.6,
+    maxSpeed: 1.2, // m/s: slow enough inside to get the color menu
+    duration: 3.2, // s of brushes and spray
+    rollerRadius: 0.45,
+    rollerSpin: 9, // rad/s while painting
+    mist: 18, // spray puffs around the vehicle
+    colors: { wall: '#E8DCC2', trim: '#2F4A7A', floor: '#5C6670', roller: '#3D7CC9', frame: '#8A939B', door: '#D9A55B' },
+  },
+
   recova: {
     floorY: 0.17,
     archBay: 3.6, // target bay width

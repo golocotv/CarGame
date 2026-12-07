@@ -121,6 +121,21 @@
       .lb-panel { gap: 4px; }
     }
     /* ---- room badge */
+    /* ---- paint shop menu, tower lookout */
+    #paint {
+      display: none; position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4;
+      background: rgba(20, 28, 36, 0.7); color: #fff; padding: 10px 14px; border-radius: 14px; text-align: center;
+      font: 600 15px system-ui, sans-serif;
+    }
+    body.driving.paint-menu #paint { display: block; }
+    #paint .paint-colors { display: flex; gap: 8px; margin-top: 8px; justify-content: center; flex-wrap: wrap; }
+    #paint .lb-swatch { width: 40px; height: 40px; cursor: pointer; }
+    #paint small { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; margin-top: 6px; }
+    #btn-tower { display: none; position: fixed; right: 24px; top: 20px; }
+    body.tower #btn-tower { display: block; }
+    body.tower #hint-foot { display: none; }
+    #hint-tower { display: none; }
+    body.tower #hint-tower { display: inline; }
     #room {
       display: none; position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3;
       background: rgba(20, 28, 36, 0.55); color: #fff; font: 600 13px system-ui, sans-serif;
@@ -135,7 +150,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · E subir a cualquier vehículo</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
   <div id="drive-buttons">
     <button id="btn-gas" class="btn" data-hold="gas">Acelerar</button>
@@ -143,6 +158,8 @@
     <button id="btn-exit" class="btn" data-tap="interact">Bajar</button>
     <button id="btn-reset" class="btn" data-tap="reset" aria-label="Reiniciar">↺</button>
   </div>
+  <button id="btn-tower" class="btn" data-tap="interact">Bajar</button>
+  <div id="paint">Taller de pintura · elegí un color<div class="paint-colors"></div><small>Teclas 1–8 · E para bajarte</small></div>
   <div id="fade"></div>
   <div id="toast"></div>
   <div id="touch-buttons">

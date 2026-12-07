@@ -206,6 +206,17 @@ function bike() {
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 
+function bakePaint(target, base, c) {
+  const col = target.attributes.color, b = base.attributes.color;
+  for (let i = 0; i < col.count; i++) col.setXYZ(i, b.getX(i) * c.r, b.getY(i) * c.g, b.getZ(i) * c.b);
+  col.needsUpdate = true;
+}
+
+// repaint a vehicleModel() group (its first child is the painted mesh)
+export function tintVehicle(group, kind, c) {
+  bakePaint(group.children[0].geometry, vehicleGeometry(kind).tint, c);
+}
+
 const BUILD = { car: sedan, pickup, moto, bike, taxi, bus, ambulance, truck, garbage };
 const cache = new Map();
 
@@ -219,8 +230,7 @@ export function vehicleGeometry(kind) {
 export function vehicleModel(kind, paint) {
   const geo = vehicleGeometry(kind);
   const tint = geo.tint.clone();
-  const col = tint.attributes.color, c = _c.set(paint);
-  for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * c.r, col.getY(i) * c.g, col.getZ(i) * c.b);
+  bakePaint(tint, geo.tint, _c.set(paint));
   geo.fixed.userData.shared = true; // cached: never dispose
   UNIT_BOX.userData.shared = true;
   const group = new THREE.Group();

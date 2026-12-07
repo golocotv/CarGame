@@ -31,6 +31,7 @@ src/
     buildings.js      generic building generator
     landmarks/        hand-built: basilica.js, cabildo.js, recova.js, monument.js
     props.js          trees, lamps, benches (InstancedMesh)
+    paintshop.js      drive-through paint shop (stop inside, pick a color)
     roads.js          streets, sidewalks, curbs, plaza paving
   player/             character, walking, animation
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive)
@@ -38,7 +39,7 @@ src/
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)
   net/                multiplayer: mqtt.js (minimal client), net.js (rooms, validates input), remotes.js (other players)
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
-  camera/             follow camera with wall collision
+  camera/             follow camera with wall collision, chase camera, towercam.js (Basílica lookout)
   collision.js        2D (XZ-plane) collision against footprints
   ui/                 lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
 data/

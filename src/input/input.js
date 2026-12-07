@@ -31,6 +31,7 @@ export class Input {
       handbrake: kb.is('Space'),
       interact: kb.took('KeyE') || taps.has('interact'),
       reset: kb.took('KeyR') || taps.has('reset'),
+      pick: [1, 2, 3, 4, 5, 6, 7, 8, 9].findIndex((n) => kb.took(`Digit${n}`)), // number keys: 0-based, -1 = none
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };

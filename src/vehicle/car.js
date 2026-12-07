@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { CarModel } from './carModel.js';
-import { vehicleModel, sirenPhase } from '../npc/models.js';
+import { vehicleModel, sirenPhase, tintVehicle } from '../npc/models.js';
 import { pushCircle } from '../collision.js';
 
 const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
@@ -48,6 +48,17 @@ export class Car {
       const S = CONFIG.car.spawnNear;
       this.placeAtStreet(S.x, S.z, true, slot * CONFIG.net.carSpacing);
     }
+  }
+
+  // show the body in this color (a THREE.Color; used while it's being painted)
+  tint(c) {
+    if (this.model) this.model.paintMaterial.color.copy(c);
+    else tintVehicle(this.body, this.kind, c);
+  }
+
+  setPaint(hex) {
+    this.paint = hex;
+    this.tint(new THREE.Color(hex));
   }
 
   dispose() {
