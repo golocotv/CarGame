@@ -36,7 +36,8 @@ export class Input {
       horn: kb.is('KeyH') || t.held.has('horn'), // driving: hold
       flash: kb.took('KeyL') || taps.has('flash'), // driving: flash the headlights
       emote: [0, 1, 2, 3].findIndex((i) => taps.has(`emote${i}`)), // emote buttons: 0-based, -1 = none
-      pick: [1, 2, 3, 4, 5, 6, 7, 8, 9].findIndex((n) => kb.took(`Digit${n}`)), // number keys: 0-based, -1 = none
+      pick: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].findIndex((n) => kb.took(`Digit${n}`)), // number keys 1..9, 0: 0-based, -1 = none
+      chat: kb.took('KeyT') || taps.has('chat'), // open/close the quick-chat phrases
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };

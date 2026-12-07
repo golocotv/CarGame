@@ -2,6 +2,7 @@
 // (CONFIG.net.interpDelay) and interpolated, plus a name label. Also gives collision circles for them.
 import { emotePose } from '../player/emotes.js';
 import { Headlights } from '../vehicle/headlights.js';
+import { Bubble } from '../ui/bubble.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Character } from '../player/character.js';
@@ -64,6 +65,9 @@ class RemotePlayer {
     this.group.add(this.character.group);
     this.label = makeLabel(p.name);
     this.group.add(this.label);
+    this.bubble = new Bubble();
+    this.group.add(this.bubble.sprite);
+    this.said = 0;
     this.group.visible = false; // until the first snapshot
     this.snaps = [];
     this.ready = false;
@@ -114,6 +118,9 @@ class RemotePlayer {
     const L = (i) => A[i] + (B[i] - A[i]) * k;
     const ang = (i) => A[i] + wrap(B[i] - A[i]) * k;
     const driving = B[0] === 1;
+    const passenger = B[0] === 2; // riding in someone's vehicle: [1..3] is that vehicle's position
+    this.passenger = passenger;
+    this.rideWith = passenger ? Math.round(B[23]) - 1 : -1; // [23]: driver's player id + 1
     this.setVehicle(B[16], B[17]);
     const V = this.vehicle, spec = V.spec;
 
@@ -154,7 +161,7 @@ class RemotePlayer {
       ch.setPose(null);
       ch.rig.rotation.x = 0;
     }
-    ch.group.visible = !driving || riding;
+    ch.group.visible = (!driving || riding) && !passenger;
     this.character.setHat(Math.max(0, Math.min(CONFIG.shop.hats.length, Math.round(B[20])))); // [20]: hat (0 = none)
     // [21]: bits: 1 = horn held, 2 = flashing the headlights
     const bits = Math.round(B[21]) | 0;
@@ -168,7 +175,7 @@ class RemotePlayer {
     this.emote = emote;
     this.emoteT = emote ? L(19) : 0;
     if (!emote) this.slapAt = -1;
-    if (!driving) {
+    if (!driving && !passenger) {
       const x = L(1), z = L(3);
       // knocked over: tilt and lift come straight from the newest snapshot (tumbling can't be interpolated)
       const kb = { tilt: B[14], lift: B[15], air: 0 };
@@ -182,7 +189,14 @@ class RemotePlayer {
 
     // label above the head, or above the vehicle
     const lp = driving ? vg.position : { x: L(1), y: L(2), z: L(3) };
-    this.label.position.set(lp.x, lp.y + (driving ? spec.size.height + (riding ? 1.2 : 0.7) : CONFIG.net.labelHeight), lp.z);
+    const lh = driving ? spec.size.height + (riding ? 1.2 : 0.7) : passenger ? 2.4 : CONFIG.net.labelHeight;
+    this.label.position.set(lp.x, lp.y + lh, lp.z);
+    // [22]: quick-chat phrase + 1 while its bubble is up
+    const said = Math.round(B[22]) | 0;
+    this.bubble.show(said > 0 && said <= CONFIG.chat.phrases.length ? said - 1 : -1);
+    this.bubble.sprite.position.set(lp.x, lp.y + lh + 0.55, lp.z);
+    this.newPhrase = said > 0 && said !== this.said;
+    this.said = said;
 
     // collision circles
     const f = { x: Math.sin(vg.rotation.y), z: Math.cos(vg.rotation.y) };
@@ -191,7 +205,7 @@ class RemotePlayer {
       x: vg.position.x + f.x * o, z: vg.position.z + f.z * o, r: spec.collisionRadius, owner: this, type: 'player', speed,
       vx: f.x * sv, vz: f.z * sv,
     }));
-    if (!driving) this.circles.push({ x: L(1), z: L(3), r: CONFIG.player.radius, owner: this, type: 'player', speed: Math.abs(L(5)) });
+    if (!driving && !passenger) this.circles.push({ x: L(1), z: L(3), r: CONFIG.player.radius, owner: this, type: 'player', speed: Math.abs(L(5)) });
     this.ready = true;
     this.group.visible = true;
   }

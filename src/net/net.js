@@ -11,8 +11,8 @@ import { CONFIG } from '../config.js';
 import { MiniMqtt } from './mqtt.js';
 import { sanitizeLook, sanitizeName } from '../player/look.js';
 
-export const STATE_LEN = 22;
-const PROTOCOL = 5;
+export const STATE_LEN = 24;
+const PROTOCOL = 6;
 
 export class Net {
   constructor() {
@@ -37,24 +37,21 @@ export class Net {
     const net = new Net();
     net.isHost = true;
     net.me = { id: 0, name: sanitizeName(name), look: sanitizeLook(look) };
-    for (const url of CONFIG.net.brokers) {
-      for (let tries = 0; tries < 4; tries++) {
-        net.code = randomCode();
-        let mqtt;
-        try {
-          mqtt = await MiniMqtt.connect(url, { clientId: clientId(), will: { topic: net.topic('room'), payload: '', retain: true } });
-        } catch { break; } // broker unreachable: next broker
-        if (await roomExists(mqtt, net.topic('room'))) { mqtt.close(); continue; } // code in use: another code
-        net.mqtt = mqtt;
-        net.broker = url;
-        mqtt.onMessage = (topic, text) => net.hostMessage(topic, text);
-        mqtt.onClose = () => net.lost();
-        mqtt.subscribe(net.topic('host'));
-        mqtt.subscribe(net.topic('s/+'));
-        net.pub('room', { v: PROTOCOL }, true);
-        net.watch();
-        return net;
-      }
+    // the room code goes in the last will, so connect first with a code and change it if it's taken
+    for (let tries = 0; tries < 4; tries++) {
+      net.code = randomCode();
+      const mqtt = await firstConnection((url) => connectTo(url, { clientId: clientId(), will: { topic: net.topic('room'), payload: '', retain: true } }));
+      if (!mqtt) break;
+      if (await roomExists(mqtt, net.topic('room'))) { mqtt.close(); continue; } // code in use: another code
+      net.mqtt = mqtt;
+      net.broker = mqtt.url;
+      mqtt.onMessage = (topic, text) => net.hostMessage(topic, text);
+      mqtt.onClose = () => net.lost();
+      mqtt.subscribe(net.topic('host'));
+      mqtt.subscribe(net.topic('s/+'));
+      net.pub('room', { v: PROTOCOL }, true);
+      net.watch();
+      return net;
     }
     throw new Error('No se pudo conectar al servidor de salas');
   }
@@ -108,14 +105,23 @@ export class Net {
     const net = new Net();
     net.code = code;
     net.nonce = clientId();
-    let reachable = false;
-    for (const url of CONFIG.net.brokers) {
-      let mqtt;
-      try {
-        mqtt = await MiniMqtt.connect(url, { clientId: clientId(), will: { topic: net.topic('host'), payload: JSON.stringify({ t: 'bye', nonce: net.nonce }), retain: false } });
-      } catch { continue; }
-      reachable = true;
-      if (!(await roomExists(mqtt, net.topic('room')))) { mqtt.close(); continue; } // not on this broker
+    // ask every broker at once; the room is on whichever one its host reached (a broker that's down costs no time)
+    let reached = 0;
+    const mqtt = await new Promise((resolve) => {
+      let left = CONFIG.net.brokers.length, won = null;
+      const done = () => { if (--left === 0 && !won) resolve(null); };
+      for (const url of CONFIG.net.brokers) {
+        connectTo(url, { clientId: clientId(), will: { topic: net.topic('host'), payload: JSON.stringify({ t: 'bye', nonce: net.nonce }), retain: false } })
+          .then(async (m) => {
+            reached++;
+            const here = !won && await roomExists(m, net.topic('room'));
+            if (here && !won) { won = m; resolve(m); } else m.close();
+            done();
+          }, done);
+      }
+    });
+    if (mqtt) {
+      const url = mqtt.url;
       net.mqtt = mqtt;
       net.broker = url;
       const welcome = await new Promise((resolve) => {
@@ -141,7 +147,7 @@ export class Net {
       net.watch();
       return net;
     }
-    throw new Error(reachable ? `No existe la sala ${code}` : 'No se pudo conectar al servidor de salas');
+    throw new Error(reached ? `No existe la sala ${code}` : 'No se pudo conectar al servidor de salas');
   }
 
   addRemote(p) {
@@ -216,6 +222,22 @@ export class Net {
     }
     this.mqtt = null;
   }
+}
+
+function connectTo(url, opts) {
+  return MiniMqtt.connect(url, { ...opts, timeoutMs: CONFIG.net.connectTimeoutMs }).then((m) => { m.url = url; return m; });
+}
+
+// connect to every broker at once and keep the first that answers (a broker that's down costs no time)
+function firstConnection(connect) {
+  return new Promise((resolve) => {
+    let left = CONFIG.net.brokers.length, won = null;
+    for (const url of CONFIG.net.brokers) {
+      connect(url).then((m) => {
+        if (won) m.close(); else { won = m; resolve(m); }
+      }, () => { if (--left === 0 && !won) resolve(null); });
+    }
+  });
 }
 
 // does the retained "room" message exist? (a retained message arrives right after subscribing)

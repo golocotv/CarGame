@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '14.0',
+  version: '15.0',
 
   dataUrl: 'data/city.json',
 
@@ -189,6 +189,19 @@ export const CONFIG = {
     // horn notes (Hz) per vehicle kind (bike: a bell)
     horn: { car: [415, 523], own: [415, 523], taxi: [440, 554], pickup: [370, 466], moto: [587, 740],
       bus: [233, 294], truck: [220, 277], garbage: [220, 277], ambulance: [392, 494], firetruck: [196, 247] },
+  },
+
+  // Quick chat: fixed phrases only (no typing), shown as a bubble over your head for everyone in the room
+  chat: {
+    phrases: ['¡Hola!', '¡Vení!', '¡Seguime!', '¡Carrera!', 'Jajaja', '¡Mirá!', '¡Gracias!', '¡Subite!', '¡Esperame!', '¡Chau!'],
+    bubbleTime: 3.5, // s
+    bubbleHeight: 0.55, // m
+  },
+
+  // Riding as a passenger in a friend's vehicle (not on motos or bikes)
+  ride: {
+    reach: 1.6, // m from the vehicle to get in
+    exitMaxSpeed: 3, // m/s: the driver has to slow down to let you out
   },
 
   // Mini-map (top-left): turns with the camera; places you can go into are pinned to the edge when far

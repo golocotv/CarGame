@@ -23,6 +23,7 @@ import { Coins } from './rewards/coins.js';
 import { Shop } from './ui/shop.js';
 import { MiniMap } from './ui/minimap.js';
 import { Sound } from './audio/sound.js';
+import { Bubble } from './ui/bubble.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -66,7 +67,7 @@ let switching = false;
 let shop = null; // paint booth menus (ui/shop.js), created below
 
 function setState(next) {
-  document.body.classList.remove('onFoot', 'driving', 'fly', 'tower');
+  document.body.classList.remove('onFoot', 'driving', 'fly', 'tower', 'riding');
   if (next !== 'driving') shop?.showPaint(false);
   if (next !== 'onFoot') shop?.showHats(false);
   document.body.classList.add(next);
@@ -109,10 +110,12 @@ function enterTarget() {
     const v = npcs.takeable(player.pos.x, player.pos.z);
     if (v) best = { npc: v };
   }
+  if (!best) { const r = rideTarget(); if (r) best = { ride: r }; }
   return best;
 }
 
 function enterVehicle(target) {
+  if (target.ride) { startRide(target.ride); return; }
   if (target.npc) {
     // take it: the driver jumps out and runs off; the vehicle becomes yours
     const t = npcs.take(target.npc, player.pos.x, player.pos.z);
@@ -264,6 +267,102 @@ function updateHighFive() {
   toast(name ? `¡Chocaste los cinco con ${name}!` : '¡Choque de cinco!');
 }
 
+// ---------------------------------------------------------------- quick chat (fixed phrases, no typing)
+const chatEl = document.getElementById('chat');
+const myBubble = new Bubble();
+scene.add(myBubble.sprite);
+let chatOpen = false, saying = -1, sayT = 0;
+CONFIG.chat.phrases.forEach((text, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'lb-chip';
+  b.textContent = text;
+  b.addEventListener('click', (e) => { e.stopPropagation(); say(i); });
+  chatEl.appendChild(b);
+});
+function toggleChat(open = !chatOpen) {
+  chatOpen = open;
+  document.body.classList.toggle('chat-open', open);
+  if (open) document.exitPointerLock?.();
+}
+function say(i) {
+  saying = i;
+  sayT = CONFIG.chat.bubbleTime;
+  toggleChat(false);
+  Sound.chat();
+  if (i === 0 && npcs && player) npcs.reactAround(player.pos.x, player.pos.z, 'wave'); // "¡Hola!": they wave back
+}
+function updateChat(dt, inp) {
+  if (inp?.chat) toggleChat();
+  if (chatOpen && inp && inp.pick >= 0 && inp.pick < CONFIG.chat.phrases.length) { say(inp.pick); inp.pick = -1; }
+  sayT -= dt;
+  if (sayT <= 0) saying = -1;
+  myBubble.show(state === 'tower' ? -1 : saying);
+  if (saying < 0 || !player) return;
+  const at = state === 'driving' ? { x: vehicle.pos.x, y: vehicle.y + vehicle.C.size.height + 1.3, z: vehicle.pos.z }
+    : state === 'riding' ? { x: rideView.pos.x, y: rideView.y + 3.5, z: rideView.pos.z }
+    : { x: player.pos.x, y: player.y + player.air + 2.35 * player.character.scale, z: player.pos.z };
+  myBubble.sprite.position.set(at.x, at.y, at.z);
+}
+
+// ---------------------------------------------------------------- riding with a friend (passenger)
+let rideWith = null; // the RemotePlayer whose vehicle we're in
+const rideView = { C: null, pos: { x: 0, z: 0 }, y: 0, heading: 0, speed: 0, fwd() { return { x: Math.sin(this.heading), z: Math.cos(this.heading) }; } };
+
+// a friend driving a car-like vehicle right next to us
+function rideTarget() {
+  if (!remotes) return null;
+  for (const r of remotes.list.values()) {
+    if (!r.ready || !r.driving || !r.vehicle || r.vehicle.spec.twoWheel) continue;
+    if (r.circles.some((c) => Math.hypot(c.x - player.pos.x, c.z - player.pos.z) - c.r < CONFIG.ride.reach)) return r;
+  }
+  return null;
+}
+
+function syncRideView(r) {
+  const g = r.vehicle.group;
+  rideView.C = r.vehicle.spec;
+  rideView.pos.x = g.position.x; rideView.pos.z = g.position.z; rideView.y = g.position.y;
+  rideView.heading = g.rotation.y;
+  rideView.speed = r.circles[0] ? Math.hypot(r.circles[0].vx || 0, r.circles[0].vz || 0) : 0;
+}
+
+function startRide(r) {
+  Sound.door();
+  fade(() => {
+    rideWith = r;
+    syncRideView(r);
+    player.object.visible = false;
+    chasecam.reset(rideView, followcam.yaw);
+    setState('riding');
+    toast(`Vas con ${r.name}`);
+  });
+}
+
+// forced: the driver got out or left the room
+function endRide(forced = false) {
+  if (!forced && rideView.speed > CONFIG.ride.exitMaxSpeed) { toast('Esperá que frene'); return; }
+  const C = rideView.C, f = rideView.fwd(), l = { x: f.z, z: -f.x };
+  const spots = [[C.size.width / 2 + 0.7, 0], [-(C.size.width / 2 + 0.7), 0], [0, -C.size.length / 2 - 0.8], [0, C.size.length / 2 + 0.8]];
+  let p = null;
+  for (const [side, along] of spots) {
+    const q = { x: rideView.pos.x + l.x * side + f.x * along, z: rideView.pos.z + l.z * side + f.z * along };
+    if (!world_.blocked(q.x, q.z, CONFIG.player.radius)) { p = q; break; }
+  }
+  p = p || { x: rideView.pos.x + l.x * 2.5, z: rideView.pos.z + l.z * 2.5 };
+  Sound.door();
+  fade(() => {
+    player.placeAt(p.x, p.z, rideView.heading);
+    player.object.visible = true;
+    followcam.yaw = chasecam.yaw + chasecam.offsetYaw;
+    camera.fov = CONFIG.render.fov;
+    camera.updateProjectionMatrix();
+    rideWith = null;
+    setState('onFoot');
+    if (forced) toast('Fin del viaje');
+  });
+}
+
 // ---------------------------------------------------------------- Basílica lookout
 function nearTowerDoor() {
   const d = spots?.basilica?.door;
@@ -310,7 +409,8 @@ function updateSounds(dt, inp) {
   Sound.listener(camera.position.x, camera.position.z, Math.atan2(-_dir.x, -_dir.z));
   const S = CONFIG.sound;
   const driving = state === 'driving' && vehicle && !switching;
-  Sound.engine('me', driving, driving ? vehicle.speed : 0, driving && inp ? inp.throttle : 0, vehicle?.kind);
+  if (state === 'riding' && rideWith?.vehicle) Sound.engine('me', true, rideView.speed, 0.3, rideWith.vehicle.kind);
+  else Sound.engine('me', driving, driving ? vehicle.speed : 0, driving && inp ? inp.throttle : 0, vehicle?.kind);
   Sound.horn('me-horn', driving && !!inp?.horn, vehicle?.kind);
   Sound.siren('me-siren', driving && vehicle.kind === 'ambulance');
   if (driving && inp?.flash) vehicle.lights.flash();
@@ -318,6 +418,10 @@ function updateSounds(dt, inp) {
   const keep = new Set();
   if (remotes) for (const r of remotes.list.values()) {
     if (!r.ready || !r.vehicle) continue;
+    if (r.newPhrase) Sound.chat();
+    const mine = r.passenger && net && r.rideWith === net.you; // a friend got in with us
+    if (mine && !r.wasMine) toast(`${r.name} se subió con vos`);
+    r.wasMine = mine;
     const g = r.vehicle.group.position;
     Sound.horn(`r${r.id}`, !!r.horn, r.vehicle.kind, g.x, g.z);
     if (r.driving && r.vehicle.kind === 'ambulance') { Sound.siren(`rs${r.id}`, true, g.x, g.z); keep.add(`rs${r.id}`); }
@@ -355,7 +459,7 @@ let minimap = null;
 const _dir = new THREE.Vector3();
 function updateMiniMap(dt) {
   if (!minimap || !player) return;
-  const at = state === 'driving' && vehicle ? vehicle.pos : player.pos;
+  const at = state === 'driving' && vehicle ? vehicle.pos : state === 'riding' ? rideView.pos : player.pos;
   camera.getWorldDirection(_dir);
   const friends = [];
   if (remotes) for (const r of remotes.list.values()) {
@@ -421,7 +525,7 @@ function updatePaintShop(dt, inp) {
   if (!paintDone && !slow && !paintWarned) { paintWarned = true; toast('Taller de pintura: frená para elegir color'); }
   shop.showPaint(!paintDone && slow, vehicle.paint);
   const hex = CONFIG.avatar.carColors[inp.pick];
-  if (shop.paintOpen && hex) shop.pickPaint(hex, 0); // number keys on a keyboard
+  if (shop.paintOpen && hex && !chatOpen) shop.pickPaint(hex, 0); // number keys on a keyboard
 }
 
 // ---------------------------------------------------------------- boot: lobby (city loads meanwhile), then the game
@@ -540,9 +644,10 @@ function sendState(dt) {
   // on the tower the others see you standing up there, facing where you look
   const top = state === 'tower' ? spots.basilica.top : null;
   const me = top ? [top.x, top.y - CONFIG.tower.eye, top.z, towercam.heading, 0]
+    : state === 'riding' ? [rideView.pos.x, rideView.y, rideView.pos.z, rideView.heading, 0]
     : [p.pos.x, p.y + p.air, p.pos.z, p.heading, Math.hypot(p.vel.x, p.vel.z)];
   net.sendState([
-    state === 'driving' ? 1 : 0,
+    state === 'driving' ? 1 : state === 'riding' ? 2 : 0,
     ...me.map(r),
     r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
     r(p.tilt), r(p.lift), // tumbling after being hit by a car
@@ -550,6 +655,8 @@ function sendState(dt) {
     p.emote && state === 'onFoot' ? CONFIG.emotes.list.indexOf(p.emote.name) + 1 : 0, p.emote ? r(p.emote.t) : 0,
     wallet.hat, // hat (0 = none)
     (state === 'driving' && lastInp?.horn ? 1 : 0) | (vehicle?.lights.flashT > 0 ? 2 : 0), // horn, headlight flash
+    saying + 1, // quick-chat bubble (0 = none)
+    state === 'riding' && rideWith ? rideWith.id + 1 : 0, // whose vehicle we're in
   ]);
 }
 
@@ -561,16 +668,18 @@ addEventListener('resize', () => {
 
 const clock = new THREE.Clock();
 let lastInp = null; // this frame's input (driving), for the horn and engine sounds
+let frameInp = null; // this frame's input in any state (quick chat)
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   lastInp = null;
+  frameInp = null;
   if (flycam) {
     const F = CONFIG.flyCam;
     flycam.update(dt, input.read({ mouse: F.mouseSensitivity, touch: F.touchLookSensitivity }));
     npcs?.update(dt, { focus: camera.position, camera, car: null, player: null });
   } else if (player && state === 'onFoot') {
     const F = CONFIG.followCam;
-    const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
+    const inp = frameInp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
     const humans = remotes ? remotes.circles() : [];
     npcs?.update(dt, { focus: player.pos, camera, fleet, player, others: humans });
@@ -588,14 +697,14 @@ renderer.setAnimationLoop(() => {
     }
     collectCoins([{ x: player.pos.x, z: player.pos.z, r: CONFIG.coins.reach }]);
     shop.showHats(!!spots?.paintShop?.inside(player.pos.x, player.pos.z) && !player.knocked, wallet.hat);
-    const emote = inp.emote >= 0 ? inp.emote : inp.pick; // buttons or keys 1-4
+    const emote = inp.emote >= 0 ? inp.emote : chatOpen ? -1 : inp.pick; // buttons or keys 1-4 (chat open: keys pick a phrase)
     if (emote >= 0 && emote < CONFIG.emotes.list.length && !switching) doEmote(CONFIG.emotes.list[emote]);
     updateHighFive();
     if (!switching) player.object.visible = !followcam.update(dt, inp, player.position);
     trimBorrowed();
   } else if (vehicle && state === 'driving') {
     const F = CONFIG.chaseCam;
-    const inp = lastInp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
+    const inp = frameInp = lastInp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
     const humans = remotes ? remotes.circles() : [];
     npcs?.update(dt, { focus: vehicle.pos, camera, fleet, player: null, others: humans });
@@ -609,9 +718,26 @@ renderer.setAnimationLoop(() => {
     if (inp.reset && !switching) vehicle.reset();
     if (inp.interact && !switching && !painting) { shop.showPaint(false); exitVehicle(); }
     chasecam.update(dt, inp, vehicle);
+  } else if (state === 'riding') {
+    const F = CONFIG.chaseCam;
+    const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
+    frameInp = inp;
+    remotes?.update(dt);
+    const r = rideWith && remotes?.list.get(rideWith.id);
+    if (!r || !r.driving) { if (!switching) endRide(true); }
+    else {
+      syncRideView(r);
+      player.pos.x = rideView.pos.x; player.pos.z = rideView.pos.z;
+      collectCoins(r.circles);
+    }
+    const humans = remotes ? remotes.circles() : [];
+    npcs?.update(dt, { focus: player.pos, camera, fleet, player: null, others: humans });
+    for (const v of fleet) v.update(dt, null);
+    chasecam.update(dt, inp, rideView);
+    if (inp.interact && !switching) endRide();
   } else if (state === 'tower') {
     const T = CONFIG.tower;
-    const inp = input.read({ mouse: T.mouseSensitivity, touch: T.touchSensitivity });
+    const inp = frameInp = input.read({ mouse: T.mouseSensitivity, touch: T.touchSensitivity });
     remotes?.update(dt);
     const humans = remotes ? remotes.circles() : [];
     npcs?.update(dt, { focus: player.pos, camera, fleet, player: null, others: humans });
@@ -619,6 +745,7 @@ renderer.setAnimationLoop(() => {
     towercam.update(dt, inp);
     if (inp.interact && !switching) exitTower();
   }
+  if (player) updateChat(dt, frameInp);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);
