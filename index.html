@@ -152,6 +152,23 @@
       font: 600 15px system-ui, sans-serif; max-width: calc(100vw - 260px);
     }
     body.onFoot.hat-menu #hats { display: block; }
+    #hats .extra-list { display: flex; gap: 6px; margin: 6px 0 2px; justify-content: center; flex-wrap: wrap; }
+    #paint .paint-mods { display: none; gap: 6px; margin-top: 8px; justify-content: center; flex-wrap: wrap; }
+    #paint.own .paint-mods { display: flex; }
+    #paint .paint-mods .lb-chip, #hats .extra-list .lb-chip { cursor: pointer; height: 32px; font-size: 13px; }
+    #album {
+      display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(560px, calc(100vw - 32px));
+      max-height: calc(100vh - 24px); overflow-y: auto; background: rgba(250, 244, 228, 0.97); color: #3A2A10; border-radius: 16px;
+      padding: 12px 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); text-align: center; font-family: system-ui, sans-serif;
+    }
+    body.album-open #album { display: block; }
+    #album .a-title { font: 700 18px system-ui, sans-serif; margin-bottom: 8px; }
+    #album .a-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+    #album .a-card { background: #E9DFC6; border: 2px dashed #B9A57A; border-radius: 10px; padding: 4px 2px; min-height: 64px; }
+    #album .a-card.got { background: #FFF8E1; border: 2px solid #E8A317; }
+    #album .a-icon { font-size: 26px; line-height: 1.2; color: #9C8A5E; font-weight: 700; }
+    #album .a-name { font-size: 10px; line-height: 1.15; }
+    @media (max-width: 600px) { #album .a-grid { grid-template-columns: repeat(4, 1fr); } }
     #hats .hat-list { display: flex; gap: 6px; margin-top: 8px; justify-content: center; flex-wrap: wrap; }
     #hats .lb-chip { cursor: pointer; height: 34px; font-size: 14px; }
     #coins {
@@ -170,34 +187,26 @@
       position: fixed; left: 12px; top: 50px; z-index: 3; pointer-events: none; border-radius: 50%;
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8), 0 2px 8px rgba(0, 0, 0, 0.3);
     }
-    #mute {
-      position: fixed; left: 12px; top: 200px; z-index: 3; width: 40px; height: 40px; border-radius: 20px;
+    /* small round tool buttons in a row under the mini-map (hidden ones take no room) */
+    #tools { position: fixed; left: 12px; top: 198px; z-index: 3; display: flex; gap: 6px; }
+    body.fly #tools { display: none; }
+    body.debug #tools { top: 228px; }
+    #tools button {
+      width: 40px; height: 40px; border-radius: 20px; flex: none;
       border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(20, 28, 36, 0.45); font-size: 18px; padding: 0;
     }
-    body.fly #mute { display: none; }
-    body.debug #mute { top: 230px; }
-    #chat-btn {
-      display: none; position: fixed; left: 12px; top: 248px; z-index: 3; width: 40px; height: 40px; border-radius: 20px;
-      border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(20, 28, 36, 0.45); font-size: 18px; padding: 0;
-    }
+    #chat-btn, #dog-btn, #tag-btn { display: none; }
     body.onFoot #chat-btn, body.driving #chat-btn, body.riding #chat-btn { display: block; }
-    body.debug #chat-btn { top: 278px; }
-    #dog-btn, #tag-btn {
-      display: none; position: fixed; left: 12px; z-index: 3; width: 40px; height: 40px; border-radius: 20px;
-      border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(20, 28, 36, 0.45); font-size: 18px; padding: 0;
-    }
-    #dog-btn { top: 296px; } #tag-btn { top: 344px; }
     body.onFoot #dog-btn { display: block; }
     body.multi.onFoot #tag-btn { display: block; }
     body.tag-playing #tag-btn { background: rgba(255, 59, 48, 0.75); }
-    body.debug #dog-btn { top: 326px; } body.debug #tag-btn { top: 374px; }
     #tagbar {
       display: none; position: fixed; right: 16px; top: 104px; z-index: 3; color: #FFD6D3; pointer-events: none;
       background: rgba(80, 10, 10, 0.62); border-radius: 10px; font: 600 13px system-ui, sans-serif; padding: 4px 10px; max-width: 46vw;
     }
     body.tag-on #tagbar { display: block; }
     #chat {
-      display: none; position: fixed; left: 60px; top: 200px; z-index: 4; max-width: 300px; flex-wrap: wrap; gap: 6px;
+      display: none; position: fixed; left: 12px; top: 246px; z-index: 4; max-width: 300px; flex-wrap: wrap; gap: 6px;
       background: rgba(20, 28, 36, 0.7); padding: 8px; border-radius: 12px;
     }
     body.chat-open #chat { display: flex; }
@@ -258,7 +267,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · T frases · G perro · M mancha · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-ride">Vas de acompañante · E bajarte · T frases</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · L luces · F agua (autobomba) · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · T frases · G perro · M mancha · B álbum · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-ride">Vas de acompañante · E bajarte · T frases</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · L luces · F agua (autobomba) · E bajar · R reiniciar</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
   <div id="emotes">
     <button type="button" data-tap="emote0"></button><button type="button" data-tap="emote1"></button><button type="button" data-tap="emote2"></button><button type="button" data-tap="emote3"></button>
@@ -277,13 +286,17 @@
     <button id="btn-spray" class="btn" data-hold="spray" aria-label="Agua">💧</button>
   </div>
   <button id="btn-tower" class="btn" data-tap="interact">Bajar</button>
-  <div id="paint">Taller de pintura · elegí un color<div class="paint-colors"></div><div class="paint-special"></div><small>Especiales con monedas · Teclas 1–8 · E para bajarte</small></div>
-  <div id="hats">Tienda de sombreros<div class="hat-list"></div></div>
+  <div id="paint">Taller de pintura · elegí un color<div class="paint-colors"></div><div class="paint-special"></div><div class="paint-mods"></div><small>Especiales con monedas · Teclas 1–8 · E para bajarte</small></div>
+  <div id="hats">Tienda · sombreros<div class="hat-list"></div>Accesorios<div class="extra-list"></div></div>
   <canvas id="minimap"></canvas>
-  <button id="mute" type="button" aria-label="Sonido"></button>
-  <button id="chat-btn" type="button" data-tap="chat" aria-label="Frases">💬</button>
-  <button id="dog-btn" type="button" data-tap="whistle" aria-label="Silbar a un perro">🐶</button>
-  <button id="tag-btn" type="button" data-tap="tag" aria-label="Mancha">🏃</button>
+  <div id="tools">
+    <button id="mute" type="button" aria-label="Sonido"></button>
+    <button id="chat-btn" type="button" data-tap="chat" aria-label="Frases">💬</button>
+    <button id="dog-btn" type="button" data-tap="whistle" aria-label="Silbar a un perro">🐶</button>
+    <button id="tag-btn" type="button" data-tap="tag" aria-label="Mancha">🏃</button>
+    <button id="album-btn" type="button" data-tap="album" aria-label="Álbum de figuritas">📒</button>
+  </div>
+  <div id="album"><div class="a-title"></div><div class="a-grid"></div><button type="button" class="a-close lb-btn small">Cerrar</button></div>
   <div id="tagbar"></div>
   <div id="chat"></div>
   <div id="race"><span class="r-text"></span><button type="button" class="r-cancel" aria-label="Cancelar carrera">✖</button></div>

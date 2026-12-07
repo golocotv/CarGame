@@ -39,12 +39,13 @@ src/
     daynight.js       day/night cycle (sky, lights, stars, streetlights, headlights)
     roads.js          streets, sidewalks, curbs, plaza paving
   player/             character, walking, jumping, animation, emotes.js (wave, dance, clap, high five)
-  vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive)
+  vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive), headlights.js, carmods.js
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring), dogs.js
   races/              races.js (time trials), rush.js (coin race in a room), mancha.js (tag in a room)
   missions/           missions.js (taxi rides, deliveries, colectivo routes)
-  rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device)
+  rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device),
+                      stickers.js (figuritas and the album)
   net/                multiplayer: mqtt.js (minimal client), net.js (rooms, validates input), remotes.js (other players)
   audio/              sound.js (every sound, synthesized with Web Audio; no audio files)
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)

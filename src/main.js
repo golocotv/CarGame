@@ -32,6 +32,8 @@ import { WaterSpray, Fires, nozzle } from './world/firestation.js';
 import { Trencito } from './world/trencito.js';
 import { Dogs } from './npc/dogs.js';
 import { Mancha } from './races/mancha.js';
+import { Stickers, stickerPlaces } from './rewards/stickers.js';
+import { applyCarMods } from './vehicle/carmods.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -414,6 +416,7 @@ function enterTower() {
     towercam.start(spots.basilica.top);
     setState('tower');
     if (spots.basilica) Sound.bells(spots.basilica.top.x, spots.basilica.top.z, 2);
+    if (stickers) setTimeout(() => foundSticker(stickers.takeId('tower')), 3200);
     const tc = coins?.tower;
     if (tc?.on) { coins.takeCoin(tc); award(CONFIG.coins.towerValue, '¡Moneda de la torre!'); }
     if (wallet.once('tower')) setTimeout(() => award(CONFIG.rewards.firstTower, '¡Primera vez en la torre!'), 1500);
@@ -495,7 +498,26 @@ let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
 let dayNight = null;
-let dogs = null, mancha = null;
+let dogs = null, mancha = null, stickers = null;
+const albumEl = document.getElementById('album');
+albumEl.querySelector('.a-close').addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.remove('album-open'); });
+
+function foundSticker(s) {
+  if (!s) return;
+  award(CONFIG.stickers.reward, `¡Figurita: ${s.name}! (${stickers.count}/${stickers.items.length})`);
+  if (stickers.count === stickers.items.length && wallet.once('album')) setTimeout(() => award(CONFIG.stickers.albumReward, '¡Álbum completo!'), 1800);
+}
+
+function updateStickers(dt, inp) {
+  if (!stickers || !player) return;
+  if (inp?.album) {
+    const open = !document.body.classList.contains('album-open');
+    document.body.classList.toggle('album-open', open);
+    if (open) document.exitPointerLock?.();
+  }
+  if (state === 'tower') return;
+  for (const s of stickers.update(dt, meCircles(), mePos())) foundSticker(s);
+}
 const tagEl = document.getElementById('tagbar');
 
 function updateDogsAndTag(dt, inp) {
@@ -669,6 +691,8 @@ shop = new Shop(wallet, {
   toast,
   paint: (hex) => { if (vehicle && spots?.paintShop && !spots.paintShop.job) { spots.paintShop.start(vehicle, hex); Sound.spray(CONFIG.paintShop.duration); } },
   hat: (n) => player.character.setHat(n),
+  extra: (n) => player.character.setExtra(n),
+  mods: (bits) => applyCarMods(car.model, bits),
 });
 let paintDone = false, paintWarned = false;
 
@@ -693,7 +717,7 @@ function updatePaintShop(dt, inp) {
   if (!inside) { paintDone = false; paintWarned = false; shop.showPaint(false); return; }
   const slow = Math.abs(vehicle.speed) < CONFIG.paintShop.maxSpeed;
   if (!paintDone && !slow && !paintWarned) { paintWarned = true; toast('Taller de pintura: frená para elegir color'); }
-  shop.showPaint(!paintDone && slow, vehicle.paint);
+  shop.showPaint(!paintDone && slow, vehicle.paint, vehicle === car);
   const hex = CONFIG.avatar.carColors[inp.pick];
   if (shop.paintOpen && hex && !chatOpen) shop.pickPaint(hex, 0); // number keys on a keyboard
 }
@@ -730,6 +754,8 @@ async function boot() {
     const special = wallet.carPaint && wallet.carPaint.base === choice.look.car ? wallet.carPaint.hex : null;
     car = new Car(world, city, { paint: special || resolveLook(choice.look).car, slot });
     player.character.setHat(wallet.hat);
+    player.character.setExtra(wallet.extra);
+    applyCarMods(car.model, wallet.modsOn);
     coins = new Coins(city, world, spots?.basilica?.top || null, wallet);
     scene.add(coins.mesh);
     minimap = new MiniMap(city, spots);
@@ -756,6 +782,8 @@ async function boot() {
     }
     const lap = races.list.find((r) => r.id === 'plaza');
     if (lap && spots?.basilica) { train = new Trencito([lap.start, ...lap.cps], spots.basilica.door, world); scene.add(train.group); }
+    stickers = new Stickers(world, stickerPlaces(city, world, spots, train), wallet);
+    scene.add(stickers.group);
     scene.add(car.object);
     fleet = [car, ...fleet.filter((v) => v.station)]; // your car, plus the fire station's truck
     chasecam = new ChaseCam(camera, world);
@@ -828,7 +856,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -865,6 +893,7 @@ function sendState(dt) {
     races?.last ? races.last.race + 1 : 0, races?.last ? Math.min(5000, Math.round(races.last.time * 10)) : 0, (races?.finishes || 0) % 1000,
     ...(rush ? rush.stateBits() : [0, 0, 0, 0, 0]), // coin race: round and coins taken
     ...(mancha ? mancha.stateBits() : [0, 0, 0]), // mancha: playing/it, last tagged, tag counter
+    wallet.extra, wallet.modsOn, // accessory, your car's extras
   ]);
 }
 
@@ -963,6 +992,7 @@ renderer.setAnimationLoop(() => {
   if (train && train.update() === 'depart') { const p = train.cars[0].position; Sound.trainHorn(p.x, p.z); }
   updateFireTruck(dt, frameInp);
   updateDogsAndTag(dt, frameInp);
+  updateStickers(dt, frameInp);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);

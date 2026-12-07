@@ -3,6 +3,7 @@
 import { emotePose } from '../player/emotes.js';
 import { Headlights } from '../vehicle/headlights.js';
 import { Bubble } from '../ui/bubble.js';
+import { applyCarMods } from '../vehicle/carmods.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Character } from '../player/character.js';
@@ -164,6 +165,8 @@ class RemotePlayer {
     const onTrain = passenger && this.rideWith === 99; // [23] = 100: sitting in the trencito (shown sitting)
     ch.group.visible = ((!driving || riding) && !passenger) || onTrain;
     this.character.setHat(Math.max(0, Math.min(CONFIG.shop.hats.length, Math.round(B[20])))); // [20]: hat (0 = none)
+    this.character.setExtra(Math.max(0, Math.min(CONFIG.shop.extras.length, Math.round(B[36])))); // [36]: accessory
+    if (V.model) applyCarMods(V.model, Math.round(B[37]) & 7); // [37]: their own car's extras
     // [21]: bits: 1 = horn held, 2 = flashing the headlights
     const bits = Math.round(B[21]) | 0;
     this.horn = driving && (bits & 1) !== 0;

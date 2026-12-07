@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '20.0',
+  version: '21.0',
 
   dataUrl: 'data/city.json',
 
@@ -253,6 +253,26 @@ export const CONFIG = {
     color: '#FF8A3D', emissive: '#5A2400',
   },
 
+  // Stickers (figuritas) hidden around town; the album (📒 / B) shows what you found and hints for the rest
+  stickers: {
+    reach: 1.6, // m
+    reward: 3, albumReward: 50,
+    list: [
+      { id: 'basilica', icon: '⛪', name: 'Basílica', at: 'basilicaBack', hint: 'Detrás de la Basílica' },
+      { id: 'belgrano', icon: '🐎', name: 'Belgrano a caballo', at: 'monument', hint: 'Al pie del monumento' },
+      { id: 'bomberos', icon: '🚒', name: 'Bomberos', at: 'fireStation', hint: 'En el cuartel de bomberos' },
+      { id: 'pintura', icon: '🎨', name: 'Taller de pintura', at: 'paintShop', hint: 'Dentro del taller de pintura' },
+      { id: 'trencito', icon: '🚂', name: 'Trencito', at: 'trainStop', hint: 'Donde para el trencito' },
+      { id: 'mate', icon: '🧉', name: 'Mate', at: 'park', hint: 'En el medio del parque' },
+      { id: 'alfajor', icon: '🍪', name: 'Alfajor', at: 'far', hint: 'Lejos, por las calles del pueblo' },
+      { id: 'empanada', icon: '🥟', name: 'Empanada', at: 'far', hint: 'Lejos, por las calles del pueblo' },
+      { id: 'futbol', icon: '⚽', name: 'Fútbol', at: 'far', hint: 'Lejos, por las calles del pueblo' },
+      { id: 'gaucho', icon: '🤠', name: 'Gaucho', at: 'far', hint: 'Lejos, por las calles del pueblo' },
+      { id: 'dulce', icon: '🍯', name: 'Dulce de leche', at: 'far', hint: 'Lejos, por las calles del pueblo' },
+      { id: 'tower', icon: '🔔', name: 'Campanas', at: 'tower', hint: 'Arriba de la torre' },
+    ],
+  },
+
   // Dogs in the plaza and parks; whistle (G / 🐶) and the nearest one follows you
   dogs: {
     count: 6,
@@ -363,6 +383,22 @@ export const CONFIG = {
       { id: 'sombrero', name: 'Sombrero', price: 25, color: '#7A5532' },
       { id: 'galera', name: 'Galera', price: 40, color: '#1A1A1A', band: '#B8312F' },
       { id: 'corona', name: 'Corona', price: 80, color: '#E8B931' },
+      { id: 'gorro', name: 'Gorro de lana', price: 12, color: '#C62828' },
+      { id: 'cotillon', name: 'Gorrito de fiesta', price: 10, color: '#8A5CC9' },
+    ],
+    // one accessory at a time; index + 1 is the extra number (0 = none); see Character.setExtra
+    extras: [
+      { id: 'anteojos', name: 'Anteojos de sol', price: 10 },
+      { id: 'bufanda', name: 'Bufanda', price: 10, color: '#2F6FB0' },
+      { id: 'mochila', name: 'Mochila', price: 15, color: '#E07B2A' },
+      { id: 'camiseta', name: 'Camiseta albiceleste', price: 25 },
+      { id: 'capa', name: 'Capa', price: 35, color: '#B8312F' },
+    ],
+    // your own car only (bits sent to friends): 1 spoiler, 2 stripes, 4 neon
+    carMods: [
+      { id: 'aleron', name: 'Alerón', price: 20, bit: 1 },
+      { id: 'franjas', name: 'Franjas', price: 15, bit: 2 },
+      { id: 'neon', name: 'Neón', price: 30, bit: 4, color: '#2EE6FF' },
     ],
   },
 

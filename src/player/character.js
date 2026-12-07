@@ -50,6 +50,13 @@ function hatGeometry(H) {
     cyl(0.19, 0.19, 0.02, 1.745, 14, c);
     cyl(0.115, 0.115, 0.24, 1.87, 12, c);
     cyl(0.117, 0.117, 0.04, 1.775, 12, color(H.band || '#B8312F'));
+  } else if (H.id === 'gorro') { // wool beanie with a pompom
+    cyl(0.125, 0.125, 0.12, 1.745, 10, c);
+    cyl(0.128, 0.128, 0.04, 1.69, 10, color('#F2F0EA'));
+    b.geometry(new THREE.SphereGeometry(0.05, 6, 4), new THREE.Matrix4().makeTranslation(0, 1.83, -0.01), color('#F2F0EA'));
+  } else if (H.id === 'cotillon') { // party cone
+    b.geometry(new THREE.ConeGeometry(0.09, 0.26, 8), new THREE.Matrix4().makeTranslation(0.03, 1.87, -0.01).multiply(new THREE.Matrix4().makeRotationZ(-0.2)), c);
+    b.geometry(new THREE.SphereGeometry(0.035, 6, 4), new THREE.Matrix4().makeTranslation(0.06, 2.0, -0.01), color('#FFD54A'));
   } else if (H.id === 'corona') { // band with five points
     cyl(0.13, 0.12, 0.07, 1.77, 10, c);
     for (let i = 0; i < 5; i++) {
@@ -57,6 +64,32 @@ function hatGeometry(H) {
       b.geometry(new THREE.ConeGeometry(0.035, 0.09, 4),
         new THREE.Matrix4().makeTranslation(Math.sin(a) * 0.115, 1.845, Math.cos(a) * 0.115 - 0.01), c);
     }
+  }
+  return b.build();
+}
+
+// accessories (one at a time), same scale as the hats
+function extraGeometry(E) {
+  const b = new GeoBuilder(), id = new THREE.Matrix4(), c = color(E.color || '#222222');
+  if (E.id === 'anteojos') {
+    const black = color('#141414');
+    for (const x of [-0.055, 0.055]) b.box(id, x, 1.665, 0.125, 0.085, 0.055, 0.02, black);
+    b.box(id, 0, 1.675, 0.125, 0.04, 0.015, 0.02, black);
+    for (const x of [-1, 1]) b.box(id, x * 0.108, 1.67, 0.06, 0.012, 0.015, 0.13, black);
+  } else if (E.id === 'bufanda') {
+    b.box(id, 0, 1.47, 0, 0.27, 0.08, 0.26, c);
+    b.box(id, 0.07, 1.33, 0.14, 0.08, 0.26, 0.04, c);
+    b.box(id, 0.07, 1.2, 0.145, 0.085, 0.03, 0.045, color('#F2F0EA'));
+  } else if (E.id === 'mochila') {
+    b.box(id, 0, 1.2, -0.2, 0.3, 0.36, 0.13, c);
+    b.box(id, 0, 1.12, -0.27, 0.22, 0.14, 0.03, color('#C2621C'));
+    for (const x of [-0.1, 0.1]) b.box(id, x, 1.25, 0.15, 0.04, 0.4, 0.02, color('#5A3A1A'));
+  } else if (E.id === 'camiseta') { // sky-blue and white stripes, front and back
+    const sky = color('#74B9E8');
+    for (const x of [-0.12, 0, 0.12]) for (const z of [-1, 1]) b.box(id, x, 1.2, z * 0.176, 0.055, 0.5, 0.01, sky);
+  } else if (E.id === 'capa') {
+    b.geometry(new THREE.BoxGeometry(0.44, 0.8, 0.03), new THREE.Matrix4().makeTranslation(0, 1.06, -0.2).multiply(new THREE.Matrix4().makeRotationX(0.12)), c);
+    b.box(id, 0, 1.46, -0.03, 0.3, 0.05, 0.3, c); // collar
   }
   return b.build();
 }
@@ -74,6 +107,7 @@ export class Character {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     this.material = material;
     this.hatN = 0;
+    this.extraN = 0;
 
     this.group = new THREE.Group();
     this.group.name = 'player';
@@ -139,6 +173,17 @@ export class Character {
     const geo = hatGeometry(H);
     this.hat = new THREE.Mesh(geo, this.material);
     this.rig.add(this.hat);
+  }
+
+  // accessory number from CONFIG.shop.extras (index + 1; 0 = none)
+  setExtra(n) {
+    if (n === this.extraN) return;
+    this.extraN = n;
+    if (this.extra) { this.rig.remove(this.extra); this.extra.geometry.dispose(); this.extra = null; }
+    const E = CONFIG.shop.extras[n - 1];
+    if (!E) return;
+    this.extra = new THREE.Mesh(extraGeometry(E), this.material);
+    this.rig.add(this.extra);
   }
 
   // fixed limb pose while knocked over ({armL, armR, legL, legR} radians), or null to go back to walking

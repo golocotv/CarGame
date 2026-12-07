@@ -12,6 +12,11 @@ export class Wallet {
     this.paints = new Set((Array.isArray(d?.paints) ? d.paints : []).filter((h) => S.paints.some((p) => p.hex === h)));
     this.hats = new Set((Array.isArray(d?.hats) ? d.hats : []).filter((id) => S.hats.some((h) => h.id === id)));
     this.hat = Number.isInteger(d?.hat) && d.hat > 0 && d.hat <= S.hats.length && this.hats.has(S.hats[d.hat - 1].id) ? d.hat : 0;
+    this.extras = new Set((Array.isArray(d?.extras) ? d.extras : []).filter((id) => S.extras.some((e) => e.id === id)));
+    this.extra = Number.isInteger(d?.extra) && d.extra > 0 && d.extra <= S.extras.length && this.extras.has(S.extras[d.extra - 1].id) ? d.extra : 0;
+    this.mods = new Set((Array.isArray(d?.mods) ? d.mods : []).filter((id) => S.carMods.some((m) => m.id === id)));
+    this.modsOn = Number.isInteger(d?.modsOn) ? S.carMods.reduce((b, m) => (d.modsOn & m.bit && this.mods.has(m.id) ? b | m.bit : b), 0) : 0;
+    this.stickers = new Set(Array.isArray(d?.stickers) ? d.stickers.filter((k) => typeof k === 'string') : []);
     this.done = new Set(Array.isArray(d?.done) ? d.done.filter((k) => typeof k === 'string') : []); // one-time rewards
     this.taken = d?.taken && typeof d.taken === 'object' ? d.taken : {}; // coin id -> time collected (ms)
     this.records = d?.records && typeof d.records === 'object' ? d.records : {}; // race id -> best time (s)
@@ -21,7 +26,8 @@ export class Wallet {
   }
 
   save() {
-    const d = { coins: this.coins, paints: [...this.paints], hats: [...this.hats], hat: this.hat, done: [...this.done], taken: this.taken, carPaint: this.carPaint, records: this.records };
+    const d = { coins: this.coins, paints: [...this.paints], hats: [...this.hats], hat: this.hat, done: [...this.done], taken: this.taken, carPaint: this.carPaint, records: this.records,
+      extras: [...this.extras], extra: this.extra, mods: [...this.mods], modsOn: this.modsOn, stickers: [...this.stickers] };
     try { localStorage.setItem(this.key, JSON.stringify(d)); } catch { /* private mode: fine */ }
   }
 

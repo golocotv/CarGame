@@ -42,6 +42,7 @@ export class Input {
       ok: kb.took('Enter') || kb.took('KeyY'), // accept (a mission)
       whistle: kb.took('KeyG') || taps.has('whistle'), // call a dog
       tag: kb.took('KeyM') || taps.has('tag'), // join / leave the mancha (in a room)
+      album: kb.took('KeyB') || taps.has('album'), // stickers album
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };

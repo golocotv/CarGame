@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 21.0 | More hats (gorro de lana, gorrito de fiesta) and accessories (anteojos, bufanda, mochila, camiseta albiceleste, capa); car extras for your own car (alerón, franjas, neón); 12 stickers (figuritas) hidden around town with an album (📒 / B) |
 | 20.0 | Dogs in the plaza and parks: whistle (G / 🐶) and one follows you; mancha (tag) in rooms (🏃 / M): pass the red ring by touching someone, vehicles are "casa" |
 | 19.0 | Fire station with a fire truck you can drive (siren, water cannon: F / 💧); fires break out around town to put out for coins; trencito turístico round the plaza that you can ride (everyone in a room sees it in the same place) |
 | 18.0 | Day and night (16-minute day, same sky for everyone in a room): sunset colors, stars, glowing streetlights, headlights on every car |
