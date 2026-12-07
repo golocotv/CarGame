@@ -197,6 +197,12 @@ class RemotePlayer {
     this.bubble.sprite.position.set(lp.x, lp.y + lh + 0.55, lp.z);
     this.newPhrase = said > 0 && said !== this.said;
     this.said = said;
+    // races: [24] racing (race + 1), [25] last finished race + 1, [26] its time (tenths), [27] finish counter
+    const fin = Math.round(B[27]);
+    this.newFinish = this.finishCount !== undefined && fin !== this.finishCount ? { race: Math.round(B[25]) - 1, time: B[26] / 10 } : null;
+    this.finishCount = fin;
+    // coin race: [28] round, [29..32] coins taken (5 bits each)
+    this.rush = { round: Math.round(B[28]), mask: [29, 30, 31, 32].reduce((m, k, i) => m | ((Math.round(B[k]) & 31) << (i * 5)), 0) };
 
     // collision circles
     const f = { x: Math.sin(vg.rotation.y), z: Math.cos(vg.rotation.y) };

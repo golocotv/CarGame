@@ -25,6 +25,8 @@ import { MiniMap } from './ui/minimap.js';
 import { Sound } from './audio/sound.js';
 import { Bubble } from './ui/bubble.js';
 import { Missions } from './missions/missions.js';
+import { Races } from './races/races.js';
+import { CoinRush } from './races/rush.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -456,7 +458,37 @@ const wallet = new Wallet();
 let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
-let minimap = null, missions = null, missionPins = [];
+let minimap = null, missions = null, missionPins = [], races = null, rush = null;
+const rushEl = document.getElementById('rush');
+
+// where you are and what touches coins, in any state
+function mePos() { return state === 'driving' && vehicle ? vehicle.pos : state === 'riding' ? rideView.pos : player.pos; }
+function meCircles() {
+  if (state === 'driving' && vehicle) return vehicle.circles();
+  if (state === 'riding') return rideWith?.circles || [];
+  if (state === 'onFoot') return [{ x: player.pos.x, z: player.pos.z, r: CONFIG.coins.reach }];
+  return [];
+}
+
+function updateRaces(dt) {
+  if (!player || switching || (state !== 'onFoot' && state !== 'driving' && state !== 'riding')) return;
+  races?.update(dt, mePos(), !!missions?.active);
+  if (remotes) for (const r of remotes.list.values()) if (r.newFinish) races?.friendFinished(r.name, r.newFinish.race, r.newFinish.time);
+  if (!rush) return;
+  const others = remotes ? [...remotes.list.values()].filter((r) => r.ready && r.rush).map((r) => ({ name: r.name, round: r.rush.round, mask: r.rush.mask })) : [];
+  const res = rush.update(dt, meCircles(), others);
+  if (res.took) {
+    award(res.took * CONFIG.rush.value);
+    Sound.coin();
+    const p = mePos();
+    coinBurst.fire(p.x, (state === 'driving' ? vehicle.y : player.y) + 1, p.z);
+  }
+  if (res.winner) {
+    if (res.winner.name === 'vos') award(CONFIG.rush.winReward, '¡Ganaste la carrera de monedas!');
+    else toast(`¡${res.winner.name} ganó la carrera de monedas!`);
+  }
+  rushEl.textContent = res.banner;
+}
 const _dir = new THREE.Vector3();
 function updateMiniMap(dt) {
   if (!minimap || !player) return;
@@ -468,7 +500,7 @@ function updateMiniMap(dt) {
     const g = r.character.group.visible && r.character.group.parent === r.group ? r.character.group.position : r.vehicle.group.position;
     friends.push({ x: g.x, z: g.z });
   }
-  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, missionPins);
+  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, [...missionPins, ...(races ? races.pins() : [])]);
 }
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
@@ -573,6 +605,8 @@ async function boot() {
       },
     });
     scene.add(missions.group);
+    races = new Races(city, world, { award, toast, sound: Sound, wallet });
+    scene.add(races.group);
     scene.add(car.object);
     fleet = [car];
     chasecam = new ChaseCam(camera, world);
@@ -611,10 +645,13 @@ function startMultiplayer() {
       remotes.clear();
       net.close();
       net = null;
+      if (rush) { scene.remove(rush.mesh); rush = null; }
       document.body.classList.remove('multi');
     });
   document.body.classList.add('multi');
   updateRoom();
+  rush = new CoinRush(world_, net.code);
+  scene.add(rush.mesh);
   // tap the badge: share the room link
   roomEl.addEventListener('click', async () => {
     if (!net) return;
@@ -637,7 +674,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -669,6 +706,9 @@ function sendState(dt) {
     (state === 'driving' && lastInp?.horn ? 1 : 0) | (vehicle?.lights.flashT > 0 ? 2 : 0), // horn, headlight flash
     saying + 1, // quick-chat bubble (0 = none)
     state === 'riding' && rideWith ? rideWith.id + 1 : 0, // whose vehicle we're in
+    races?.active ? races.list.indexOf(races.active.race) + 1 : 0, // racing
+    races?.last ? races.last.race + 1 : 0, races?.last ? Math.min(5000, Math.round(races.last.time * 10)) : 0, (races?.finishes || 0) % 1000,
+    ...(rush ? rush.stateBits() : [0, 0, 0, 0, 0]), // coin race: round and coins taken
   ]);
 }
 
@@ -759,8 +799,9 @@ renderer.setAnimationLoop(() => {
   }
   if (player) updateChat(dt, frameInp);
   if (missions && player && (state === 'onFoot' || state === 'driving') && !switching) {
-    missionPins = missions.update(dt, { state, player, vehicle, ok: frameInp?.ok });
+    missionPins = missions.update(dt, { state, player, vehicle, ok: frameInp?.ok, racing: !!races?.active });
   }
+  updateRaces(dt);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);

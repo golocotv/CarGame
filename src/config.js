@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '16.0',
+  version: '17.0',
 
   dataUrl: 'data/city.json',
 
@@ -206,6 +206,28 @@ export const CONFIG = {
     busStops: 4, busStopTime: 1.5, // s stopped at each stop
     names: ['Marta', 'Don Carlos', 'Rosa', 'Beto', 'Abuela Nelly', 'Lucía', 'Pocho', 'Sofi', 'Tito', 'Doña Amalia', 'Juanma', 'Cata'],
     beacon: { radius: 3.2, height: 45, color: '#FFD54A', opacity: 0.22 },
+  },
+
+  // Time-trial races: go through a checkered gate to start, follow the light columns, come back to the gate
+  races: {
+    gateWidth: 11, gateHeight: 5.5,
+    gateReach: 6, // m from the gate's center to start/finish
+    reach: 10, // m from a checkpoint
+    bigRadius: 260, // m: the "Gran vuelta" goes around the center at about this distance
+    maxTime: 300, // s before a race is called off
+    restartDelay: 6, // s after a race before a gate starts another one
+    firstReward: 15, recordReward: 5,
+    color: '#4FC3F7',
+  },
+
+  // Coin race in a room: the same orange coins for everyone, first to touch one gets it
+  rush: {
+    count: 20, // at most 20 (sent as 4 × 5 bits)
+    center: [0, 0], radius: [15, 150], // m: where they appear (around the plaza)
+    nextRound: 20, // s between rounds
+    value: 1, // wallet coins per rush coin
+    winReward: 10,
+    color: '#FF8A3D', emissive: '#5A2400',
   },
 
   // Quick chat: fixed phrases only (no typing), shown as a bubble over your head for everyone in the room

@@ -14,13 +14,14 @@ export class Wallet {
     this.hat = Number.isInteger(d?.hat) && d.hat > 0 && d.hat <= S.hats.length && this.hats.has(S.hats[d.hat - 1].id) ? d.hat : 0;
     this.done = new Set(Array.isArray(d?.done) ? d.done.filter((k) => typeof k === 'string') : []); // one-time rewards
     this.taken = d?.taken && typeof d.taken === 'object' ? d.taken : {}; // coin id -> time collected (ms)
+    this.records = d?.records && typeof d.records === 'object' ? d.records : {}; // race id -> best time (s)
     // your own car's special paint, valid while the lobby car color is still `base`
     this.carPaint = d?.carPaint && typeof d.carPaint.hex === 'string' && this.paints.has(d.carPaint.hex) ? d.carPaint : null;
     this.onChange = null;
   }
 
   save() {
-    const d = { coins: this.coins, paints: [...this.paints], hats: [...this.hats], hat: this.hat, done: [...this.done], taken: this.taken, carPaint: this.carPaint };
+    const d = { coins: this.coins, paints: [...this.paints], hats: [...this.hats], hat: this.hat, done: [...this.done], taken: this.taken, carPaint: this.carPaint, records: this.records };
     try { localStorage.setItem(this.key, JSON.stringify(d)); } catch { /* private mode: fine */ }
   }
 

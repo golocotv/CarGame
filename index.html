@@ -193,7 +193,20 @@
       display: none; position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; color: #fff; text-align: center;
       background: rgba(20, 28, 36, 0.72); border-radius: 14px; font: 600 15px system-ui, sans-serif; max-width: calc(100vw - 320px);
     }
-    #mission { top: 10px; padding: 6px 8px 6px 14px; align-items: center; gap: 10px; }
+    #mission, #race { top: 10px; padding: 6px 8px 6px 14px; align-items: center; gap: 10px; }
+    #race {
+      display: none; position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; color: #fff;
+      background: rgba(10, 40, 60, 0.78); border-radius: 14px; font: 600 15px system-ui, sans-serif; white-space: nowrap;
+    }
+    body.racing #race { display: flex; }
+    body.multi #race { top: 44px; }
+    #race .r-cancel { background: none; border: none; color: #fff; font-size: 16px; padding: 4px 6px; cursor: pointer; }
+    #rush {
+      display: none; position: fixed; right: 16px; top: 74px; z-index: 3; color: #FFD9B0; pointer-events: none;
+      background: rgba(60, 25, 5, 0.6); border-radius: 10px; font: 600 13px system-ui, sans-serif; padding: 4px 10px; max-width: 46vw;
+    }
+    body.multi #rush { display: block; }
+    body.driving #rush, body.riding #rush { top: 92px; }
     body.mission #mission { display: flex; }
     body.multi #mission { top: 44px; }
     #mission .m-cancel { background: none; border: none; color: #fff; font-size: 16px; padding: 4px 6px; cursor: pointer; }
@@ -253,6 +266,8 @@
   <button id="mute" type="button" aria-label="Sonido"></button>
   <button id="chat-btn" type="button" data-tap="chat" aria-label="Frases">💬</button>
   <div id="chat"></div>
+  <div id="race"><span class="r-text"></span><button type="button" class="r-cancel" aria-label="Cancelar carrera">✖</button></div>
+  <div id="rush"></div>
   <div id="mission"><span class="m-text"></span><button type="button" class="m-cancel" aria-label="Cancelar misión">✖</button></div>
   <div id="mission-offer"><div class="m-text"></div><button type="button" class="m-yes lb-btn small">Aceptar</button> <button type="button" class="m-no lb-btn alt small">Ahora no</button></div>
   <div id="coins"><i class="coin"></i><span>0</span></div>

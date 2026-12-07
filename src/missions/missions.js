@@ -68,7 +68,7 @@ export class Missions {
     }
 
     // talk: walk up to someone with a "!" (or pull up next to them in a vehicle)
-    if (!this.active) {
+    if (!this.active && !ctx.racing) {
       let near = null;
       for (const g of this.givers) {
         const d = Math.hypot(g.p.pos.x - me.x, g.p.pos.z - me.z);
