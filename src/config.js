@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '13.0',
+  version: '14.0',
 
   dataUrl: 'data/city.json',
 
@@ -165,6 +165,30 @@ export const CONFIG = {
     buttressSpacing: 9,
     buttressSize: [1.6, 3.0], // across, out
     buttressHeight: 22,
+  },
+
+  // Sounds: all synthesized (src/audio/sound.js). Mute button under the mini-map.
+  sound: {
+    volume: 0.7,
+    bellEvery: 150, // s between church bells
+    bellRange: 700, hornRange: 120, sirenRange: 220, // m until you can't hear it
+    birdEvery: [2.5, 8], // s between bird chirps (walking)
+    // engine pitch: idle Hz + Hz per m/s + Hz when you press the gas; volume
+    engine: {
+      own: { idle: 48, perMs: 5.5, rev: 18, volume: 0.07 },
+      car: { idle: 50, perMs: 5.5, rev: 18, volume: 0.07 },
+      taxi: { idle: 50, perMs: 5.5, rev: 18, volume: 0.07 },
+      pickup: { idle: 42, perMs: 4.8, rev: 16, volume: 0.08 },
+      ambulance: { idle: 46, perMs: 5, rev: 16, volume: 0.08 },
+      moto: { idle: 75, perMs: 9, rev: 40, volume: 0.06 },
+      bus: { idle: 32, perMs: 3.5, rev: 12, volume: 0.1 },
+      truck: { idle: 34, perMs: 3.5, rev: 12, volume: 0.1 },
+      garbage: { idle: 32, perMs: 3.2, rev: 12, volume: 0.1 },
+      firetruck: { idle: 34, perMs: 3.5, rev: 12, volume: 0.1 },
+    },
+    // horn notes (Hz) per vehicle kind (bike: a bell)
+    horn: { car: [415, 523], own: [415, 523], taxi: [440, 554], pickup: [370, 466], moto: [587, 740],
+      bus: [233, 294], truck: [220, 277], garbage: [220, 277], ambulance: [392, 494], firetruck: [196, 247] },
   },
 
   // Mini-map (top-left): turns with the camera; places you can go into are pinned to the edge when far

@@ -22,6 +22,7 @@ import { Wallet } from './rewards/wallet.js';
 import { Coins } from './rewards/coins.js';
 import { Shop } from './ui/shop.js';
 import { MiniMap } from './ui/minimap.js';
+import { Sound } from './audio/sound.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -120,6 +121,7 @@ function enterVehicle(target) {
     fleet.push(v);
     target = { car: v };
   }
+  Sound.door();
   fade(() => {
     vehicle = target.car;
     if (vehicle.twoWheel) mount(vehicle);
@@ -134,6 +136,7 @@ function exitVehicle() {
   if (Math.abs(vehicle.speed) > vehicle.C.exitMaxSpeed) { toast('Frená para bajar'); return; }
   const p = vehicle.exitPoint(CONFIG.player.radius);
   if (!p) { toast('No hay lugar para bajar'); return; }
+  Sound.door();
   fade(() => {
     const v = vehicle;
     if (v.twoWheel) dismount();
@@ -256,6 +259,7 @@ function updateHighFive() {
   if (!other) return;
   me.slap = me.t;
   me.end = me.t + E.afterSlap;
+  Sound.clap();
   burst.fire((player.pos.x + other.x) / 2, player.y + 2.05 * player.character.scale, (player.pos.z + other.z) / 2);
   toast(name ? `¡Chocaste los cinco con ${name}!` : '¡Choque de cinco!');
 }
@@ -271,6 +275,7 @@ function enterTower() {
     player.object.visible = false;
     towercam.start(spots.basilica.top);
     setState('tower');
+    if (spots.basilica) Sound.bells(spots.basilica.top.x, spots.basilica.top.z, 2);
     const tc = coins?.tower;
     if (tc?.on) { coins.takeCoin(tc); award(CONFIG.coins.towerValue, '¡Moneda de la torre!'); }
     if (wallet.once('tower')) setTimeout(() => award(CONFIG.rewards.firstTower, '¡Primera vez en la torre!'), 1500);
@@ -288,6 +293,57 @@ function exitTower() {
     camera.updateProjectionMatrix();
     setState('onFoot');
   });
+}
+
+// ---------------------------------------------------------------- sounds
+// browsers only start audio after a tap, click or key
+for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, () => Sound.unlock(), { capture: true, passive: true });
+const muteEl = document.getElementById('mute');
+const showMute = () => { muteEl.textContent = Sound.muted ? '🔇' : '🔊'; };
+muteEl.addEventListener('click', (e) => { e.stopPropagation(); Sound.setMuted(!Sound.muted); showMute(); });
+showMute();
+let stepCount = 0, wasJumping = false, clapCount = 0, bellT = 30, birdT = 4;
+
+// per-frame sounds: engine, horns, sirens, footsteps, birds, bells
+function updateSounds(dt, inp) {
+  camera.getWorldDirection(_dir);
+  Sound.listener(camera.position.x, camera.position.z, Math.atan2(-_dir.x, -_dir.z));
+  const S = CONFIG.sound;
+  const driving = state === 'driving' && vehicle && !switching;
+  Sound.engine('me', driving, driving ? vehicle.speed : 0, driving && inp ? inp.throttle : 0, vehicle?.kind);
+  Sound.horn('me-horn', driving && !!inp?.horn, vehicle?.kind);
+  Sound.siren('me-siren', driving && vehicle.kind === 'ambulance');
+  if (driving && inp?.flash) vehicle.lights.flash();
+  // friends: horns and sirens
+  const keep = new Set();
+  if (remotes) for (const r of remotes.list.values()) {
+    if (!r.ready || !r.vehicle) continue;
+    const g = r.vehicle.group.position;
+    Sound.horn(`r${r.id}`, !!r.horn, r.vehicle.kind, g.x, g.z);
+    if (r.driving && r.vehicle.kind === 'ambulance') { Sound.siren(`rs${r.id}`, true, g.x, g.z); keep.add(`rs${r.id}`); }
+  }
+  // ambulances in traffic
+  if (npcs) npcs.vehicles.forEach((v, i) => {
+    if (v.active && v.kind === 'ambulance') { Sound.siren(`ns${i}`, true, v.x, v.z); keep.add(`ns${i}`); }
+  });
+  Sound.prune('rs', keep); Sound.prune('ns', keep);
+  if (!player) return;
+  // footsteps (one per half stride), jump and landing
+  if (state === 'onFoot' && !player.knocked) {
+    const n = Math.floor(player.character.phase / Math.PI);
+    if (n !== stepCount && !player.jumping) Sound.step(Math.hypot(player.vel.x, player.vel.z) > CONFIG.player.walkSpeed + 1);
+    stepCount = n;
+    if (player.jumping && !wasJumping) Sound.jump();
+    if (!player.jumping && wasJumping) Sound.land();
+    wasJumping = player.jumping;
+    const e = player.emote;
+    if (e?.name === 'clap') { const c = Math.floor(e.t * 14 / (Math.PI * 2) + 0.25); if (c !== clapCount) Sound.clap(); clapCount = c; }
+  }
+  // birds while walking or up the tower, church bells now and then
+  birdT -= dt;
+  if (birdT <= 0) { birdT = S.birdEvery[0] + Math.random() * (S.birdEvery[1] - S.birdEvery[0]); if (state !== 'driving') Sound.chirp(); }
+  bellT -= dt;
+  if (bellT <= 0 && spots?.basilica) { bellT = S.bellEvery; Sound.bells(spots.basilica.top.x, spots.basilica.top.z, 3); }
 }
 
 // ---------------------------------------------------------------- coins, rewards, shop (personal, saved on this device)
@@ -312,6 +368,7 @@ function updateMiniMap(dt) {
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
 function showCoins(delta = 0) {
+  if (delta < 0) Sound.buy();
   coinsEl.querySelector('span').textContent = wallet.coins;
   if (delta > 0) { coinsEl.classList.remove('pop'); void coinsEl.offsetWidth; coinsEl.classList.add('pop'); }
 }
@@ -320,6 +377,7 @@ showCoins();
 
 function award(n, text = '') {
   wallet.add(n);
+  if (text) Sound.reward();
   if (text) toast(`${text} +${n} ${n === 1 ? 'moneda' : 'monedas'}`);
 }
 
@@ -328,13 +386,14 @@ function collectCoins(circles) {
   for (const c of coins.collect(circles)) {
     award(CONFIG.coins.value);
     coinBurst.fire(c.x, c.y, c.z);
+    Sound.coin();
   }
 }
 
 // paint booth: stop inside driving to pick a color; walk in to buy and wear hats
 shop = new Shop(wallet, {
   toast,
-  paint: (hex) => { if (vehicle && spots?.paintShop && !spots.paintShop.job) spots.paintShop.start(vehicle, hex); },
+  paint: (hex) => { if (vehicle && spots?.paintShop && !spots.paintShop.job) { spots.paintShop.start(vehicle, hex); Sound.spray(CONFIG.paintShop.duration); } },
   hat: (n) => player.character.setHat(n),
 });
 let paintDone = false, paintWarned = false;
@@ -405,6 +464,7 @@ async function boot() {
     towercam = new TowerCam(camera);
     if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
       npcs = new Npcs(city, world);
+      npcs.onHit = (x, z) => Sound.bonk(x, z);
       scene.add(npcs.group);
     }
     if (net) startMultiplayer();
@@ -457,7 +517,7 @@ function hitByVehicle(circles) {
   for (const c of circles) {
     if (!c.vx && !c.vz) continue;
     const dx = player.pos.x - c.x, dz = player.pos.z - c.z;
-    if (dx * dx + dz * dz < (r + c.r + 0.05) ** 2 && player.hit(c.vx, c.vz, dx, dz)) return;
+    if (dx * dx + dz * dz < (r + c.r + 0.05) ** 2 && player.hit(c.vx, c.vz, dx, dz)) { Sound.bonk(); return; }
   }
 }
 
@@ -489,6 +549,7 @@ function sendState(dt) {
     VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
     p.emote && state === 'onFoot' ? CONFIG.emotes.list.indexOf(p.emote.name) + 1 : 0, p.emote ? r(p.emote.t) : 0,
     wallet.hat, // hat (0 = none)
+    (state === 'driving' && lastInp?.horn ? 1 : 0) | (vehicle?.lights.flashT > 0 ? 2 : 0), // horn, headlight flash
   ]);
 }
 
@@ -499,8 +560,10 @@ addEventListener('resize', () => {
 });
 
 const clock = new THREE.Clock();
+let lastInp = null; // this frame's input (driving), for the horn and engine sounds
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  lastInp = null;
   if (flycam) {
     const F = CONFIG.flyCam;
     flycam.update(dt, input.read({ mouse: F.mouseSensitivity, touch: F.touchLookSensitivity }));
@@ -532,7 +595,7 @@ renderer.setAnimationLoop(() => {
     trimBorrowed();
   } else if (vehicle && state === 'driving') {
     const F = CONFIG.chaseCam;
-    const inp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
+    const inp = lastInp = input.read({ mouse: F.mouseSensitivity, touch: F.touchSensitivity });
     remotes?.update(dt);
     const humans = remotes ? remotes.circles() : [];
     npcs?.update(dt, { focus: vehicle.pos, camera, fleet, player: null, others: humans });
@@ -557,6 +620,7 @@ renderer.setAnimationLoop(() => {
     if (inp.interact && !switching) exitTower();
   }
   if (player) sendState(dt);
+  updateSounds(dt, lastInp);
   burst.update(dt);
   coinBurst.update(dt);
   coins?.update(dt);

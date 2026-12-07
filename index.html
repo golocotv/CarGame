@@ -170,6 +170,14 @@
       position: fixed; left: 12px; top: 50px; z-index: 3; pointer-events: none; border-radius: 50%;
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8), 0 2px 8px rgba(0, 0, 0, 0.3);
     }
+    #mute {
+      position: fixed; left: 12px; top: 200px; z-index: 3; width: 40px; height: 40px; border-radius: 20px;
+      border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(20, 28, 36, 0.45); font-size: 18px; padding: 0;
+    }
+    body.fly #mute { display: none; }
+    body.debug #mute { top: 230px; }
+    #btn-horn { right: 24px; bottom: 152px; min-width: 64px; font-size: 26px; }
+    #btn-flash { right: 104px; bottom: 152px; min-width: 64px; font-size: 24px; }
     body.debug #coins { top: 40px; }
     body.debug #minimap { top: 80px; }
     body.multi #paint, body.multi #hats { top: 44px; }
@@ -193,7 +201,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · L luces · E bajar · R reiniciar</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
   <div id="emotes">
     <button type="button" data-tap="emote0"></button><button type="button" data-tap="emote1"></button><button type="button" data-tap="emote2"></button><button type="button" data-tap="emote3"></button>
@@ -207,11 +215,14 @@
     <button id="btn-brake" class="btn" data-hold="brake">Frenar</button>
     <button id="btn-exit" class="btn" data-tap="interact">Bajar</button>
     <button id="btn-reset" class="btn" data-tap="reset" aria-label="Reiniciar">↺</button>
+    <button id="btn-horn" class="btn" data-hold="horn" aria-label="Bocina">📯</button>
+    <button id="btn-flash" class="btn" data-tap="flash" aria-label="Luces">💡</button>
   </div>
   <button id="btn-tower" class="btn" data-tap="interact">Bajar</button>
   <div id="paint">Taller de pintura · elegí un color<div class="paint-colors"></div><div class="paint-special"></div><small>Especiales con monedas · Teclas 1–8 · E para bajarte</small></div>
   <div id="hats">Tienda de sombreros<div class="hat-list"></div></div>
   <canvas id="minimap"></canvas>
+  <button id="mute" type="button" aria-label="Sonido"></button>
   <div id="coins"><i class="coin"></i><span>0</span></div>
   <div id="fade"></div>
   <div id="toast"></div>

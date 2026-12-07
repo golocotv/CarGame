@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 14.0 | Sounds (engines, horns, sirens, footsteps, coins, bells, birds, high-five claps, bumps); horn and headlight flash, heard and seen by friends; mute button |
 | 13.0 | Mini-map (top-left) showing you, friends, coins, the Basílica and the paint shop; a sillier dance (disco, chicken, spin, jumping jacks), and townspeople dance along |
 | 12.0 | Coins around town (plus a big one on top of the tower); coins for high fives, new colors, new vehicles, first tower visit; shop at the paint booth: special paints and hats (boina, sombrero, galera, corona) |
 | 11.0 | Emotes: wave, dance, clap; high fives with friends and townspeople (they also wave back and clap along) |

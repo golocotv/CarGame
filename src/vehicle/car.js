@@ -8,6 +8,7 @@ import { CONFIG } from '../config.js';
 import { CarModel } from './carModel.js';
 import { vehicleModel, sirenPhase, tintVehicle } from '../npc/models.js';
 import { pushCircle } from '../collision.js';
+import { Headlights } from './headlights.js';
 
 const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
 
@@ -31,6 +32,8 @@ export class Car {
       this.object.add(this.body);
       this.object.add(shadowMesh(this.C));
     }
+    this.lights = new Headlights(this.C.size, this.twoWheel);
+    (this.body || this.model.body).add(this.lights.group);
     this.pos = { x: 0, z: 0 };
     this.heading = 0;
     this.vel = { x: 0, z: 0 };
@@ -250,6 +253,7 @@ export class Car {
       const target = -THREE.MathUtils.clamp(Math.atan((this.speed * yawRate) / 9.8), -max, max);
       this.lean += (target - this.lean) * (1 - Math.exp(-6 * dt));
     }
+    this.lights.update(dt);
     this.object.position.set(this.pos.x, this.y, this.pos.z);
     this.object.rotation.y = this.heading;
     if (this.model) this.model.pose(dt, this.steer, this.speed, this.pitch, this.roll, 0);

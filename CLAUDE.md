@@ -41,6 +41,7 @@ src/
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)
   rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device)
   net/                multiplayer: mqtt.js (minimal client), net.js (rooms, validates input), remotes.js (other players)
+  audio/              sound.js (every sound, synthesized with Web Audio; no audio files)
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision, chase camera, towercam.js (Basílica lookout)
   collision.js        2D (XZ-plane) collision against footprints

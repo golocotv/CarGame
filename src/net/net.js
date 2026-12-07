@@ -11,8 +11,8 @@ import { CONFIG } from '../config.js';
 import { MiniMqtt } from './mqtt.js';
 import { sanitizeLook, sanitizeName } from '../player/look.js';
 
-export const STATE_LEN = 21;
-const PROTOCOL = 4;
+export const STATE_LEN = 22;
+const PROTOCOL = 5;
 
 export class Net {
   constructor() {

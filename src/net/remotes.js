@@ -1,6 +1,7 @@
 // Other players: their character and their car, drawn from network snapshots shown a little in the past
 // (CONFIG.net.interpDelay) and interpolated, plus a name label. Also gives collision circles for them.
 import { emotePose } from '../player/emotes.js';
+import { Headlights } from '../vehicle/headlights.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Character } from '../player/character.js';
@@ -85,6 +86,8 @@ class RemotePlayer {
     const v = { kind, paint, spec: driveSpec(kind) };
     if (kind === 'own') { v.model = new CarModel(paint); v.group = v.model.group; }
     else { v.group = new THREE.Group(); v.body = vehicleModel(kind, paint); v.group.add(v.body); }
+    v.lights = new Headlights(v.spec.size, v.spec.twoWheel);
+    (v.body || v.model.body).add(v.lights.group);
     this.group.add(v.group);
     this.vehicle = v;
   }
@@ -153,6 +156,13 @@ class RemotePlayer {
     }
     ch.group.visible = !driving || riding;
     this.character.setHat(Math.max(0, Math.min(CONFIG.shop.hats.length, Math.round(B[20])))); // [20]: hat (0 = none)
+    // [21]: bits: 1 = horn held, 2 = flashing the headlights
+    const bits = Math.round(B[21]) | 0;
+    this.horn = driving && (bits & 1) !== 0;
+    if (bits & 2 && !this.flashing) V.lights.flash();
+    this.flashing = (bits & 2) !== 0;
+    V.lights.update(dt);
+    this.driving = driving;
     // emote: [18] = index + 1 into CONFIG.emotes.list (0 = none), [19] = seconds into it
     const emote = !driving && B[18] >= 1 ? CONFIG.emotes.list[Math.round(B[18]) - 1] || null : null;
     this.emote = emote;

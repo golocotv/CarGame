@@ -155,7 +155,9 @@ export class Npcs {
     if (!c.vx && !c.vz) return false;
     const dx = p.pos.x - c.x, dz = p.pos.z - c.z;
     if (dx * dx + dz * dz > (r + c.r + 0.05) ** 2) return false;
-    return p.hit(c.vx, c.vz, dx, dz);
+    const hit = p.hit(c.vx, c.vz, dx, dz);
+    if (hit) this.onHit?.(p.pos.x, p.pos.z);
+    return hit;
   }
 
   visible(x, z, radius) {
