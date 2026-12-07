@@ -55,6 +55,12 @@
     }
     .btn.on { background: rgba(30, 40, 50, 0.75); }
     #enter { display: none; position: fixed; right: 24px; bottom: 90px; }
+    body.touch #enter, .coarse #enter { bottom: 150px; }
+    #foot-buttons { display: none; }
+    body.onFoot.touch #foot-buttons, .coarse body.onFoot #foot-buttons { display: block; }
+    #foot-buttons .btn { position: fixed; }
+    #btn-jump { right: 24px; bottom: 28px; min-width: 100px; min-height: 100px; border-radius: 50px; }
+    #btn-run { right: 140px; bottom: 28px; min-width: 90px; min-height: 90px; border-radius: 45px; }
     body.onFoot.near-car #enter { display: block; }
     #drive-buttons { display: none; }
     body.driving.touch #drive-buttons, .coarse body.driving #drive-buttons { display: block; }
@@ -150,8 +156,12 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
+  <div id="foot-buttons">
+    <button id="btn-jump" class="btn" data-tap="jump">Saltar</button>
+    <button id="btn-run" class="btn" data-hold="run">Correr</button>
+  </div>
   <div id="drive-buttons">
     <button id="btn-gas" class="btn" data-hold="gas">Acelerar</button>
     <button id="btn-brake" class="btn" data-hold="brake">Frenar</button>

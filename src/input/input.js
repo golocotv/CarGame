@@ -1,6 +1,7 @@
 // Merges keyboard/mouse and touch into one per-frame input state.
 import { Keyboard } from './keyboard.js';
 import { Touch } from './touch.js';
+import { CONFIG } from '../config.js';
 
 export class Input {
   constructor(canvas) {
@@ -15,7 +16,7 @@ export class Input {
     const forward = (kb.is('KeyW', 'ArrowUp') ? 1 : 0) - (kb.is('KeyS', 'ArrowDown') ? 1 : 0) - t.joyY;
     const right = (kb.is('KeyD', 'ArrowRight') ? 1 : 0) - (kb.is('KeyA', 'ArrowLeft') ? 1 : 0) + t.joyX;
     const up = (kb.is('Space', 'KeyE') || t.held.has('up') ? 1 : 0) - (kb.is('KeyQ', 'KeyC') || t.held.has('down') ? 1 : 0);
-    const fast = kb.is('ShiftLeft', 'ShiftRight') || Math.hypot(t.joyX, t.joyY) > 0.85;
+    const fast = kb.is('ShiftLeft', 'ShiftRight') || t.held.has('run') || Math.hypot(t.joyX, t.joyY) > CONFIG.player.runJoystick;
 
     const [mx, my] = kb.consumeLook();
     const [tx, ty] = t.consumeLook();
@@ -31,6 +32,7 @@ export class Input {
       handbrake: kb.is('Space'),
       interact: kb.took('KeyE') || taps.has('interact'),
       reset: kb.took('KeyR') || taps.has('reset'),
+      jump: kb.took('Space') || taps.has('jump'),
       pick: [1, 2, 3, 4, 5, 6, 7, 8, 9].findIndex((n) => kb.took(`Digit${n}`)), // number keys: 0-based, -1 = none
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),

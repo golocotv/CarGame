@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '9.0',
+  version: '10.0',
 
   dataUrl: 'data/city.json',
 
@@ -249,7 +249,12 @@ export const CONFIG = {
     height: 1.75,
     radius: 0.3, // collision circle
     walkSpeed: 1.6,
-    runSpeed: 4.5,
+    runSpeed: 5.5, // Shift, the Correr button, or the joystick pushed to the edge
+    runJoystick: 0.85, // joystick past this fraction of its radius = run
+    jumpHeight: 0.9, // m (Espacio / Saltar)
+    jumpGravity: 22, // m/s² (snappier than real)
+    airControl: 0.35, // steering in the air, as a fraction of on-ground control
+    jumpPose: { armL: -2.3, armR: -2.3, legL: -0.7, legR: 0.25 },
     accel: 10, // velocity smoothing (1/s)
     turnRate: 10, // heading smoothing (1/s)
     stepRate: 14, // how fast y follows curbs (1/s)

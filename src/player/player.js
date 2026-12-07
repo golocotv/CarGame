@@ -18,23 +18,26 @@ export class Player {
     this.vel = { x: 0, z: 0 };
     this.heading = facing; // radians; 0 = facing +Z
     this.kb = new Knockback();
+    this.jumpY = 0; this.jumpV = 0; // jumping: height above the ground and vertical speed
     this.sync();
   }
 
   get knocked() { return this.kb.active; }
   get tilt() { return this.kb.tilt; }
   get lift() { return this.kb.lift; }
-  get air() { return this.kb.air; }
+  get air() { return this.kb.air + this.jumpY; }
+  get jumping() { return this.jumpY > 0 || this.jumpV > 0; }
 
   // hit by a vehicle moving at (vx, vz); (dx, dz) points from it to us
   hit(vx, vz, dx, dz) {
     if (!this.kb.launch(vx, vz, dx, dz)) return false;
     this.heading = this.kb.heading;
     this.vel.x = this.vel.z = 0;
+    this.jumpY = this.jumpV = 0;
     return true;
   }
 
-  // input: {forward, right, fast}; camYaw: follow-camera yaw (radians);
+  // input: {forward, right, fast, jump}; camYaw: follow-camera yaw (radians);
   // obstacles: moving circles {x, z, r} that aren't in the static world (the car)
   update(dt, input, camYaw, obstacles = []) {
     const C = CONFIG.player;
@@ -57,7 +60,9 @@ export class Player {
     if (mag > 1) { mx /= mag; mz /= mag; }
 
     const speed = (input.fast ? C.runSpeed : C.walkSpeed) * Math.min(mag, 1);
-    const k = 1 - Math.exp(-C.accel * dt);
+    // jump: straight up from the ground; less steering while in the air
+    if (input.jump && !this.jumping) this.jumpV = Math.sqrt(2 * C.jumpGravity * C.jumpHeight);
+    const k = (1 - Math.exp(-C.accel * dt)) * (this.jumping ? C.airControl : 1);
     const tx = mag > 0.01 ? (mx / Math.max(mag, 1e-6)) * speed : 0;
     const tz = mag > 0.01 ? (mz / Math.max(mag, 1e-6)) * speed : 0;
     this.vel.x += (tx - this.vel.x) * k;
@@ -86,7 +91,13 @@ export class Player {
     const ground = this.world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
     this.y += (ground - this.y) * (1 - Math.exp(-C.stepRate * dt));
 
-    this.character.animate(dt, moved / Math.max(dt, 1e-6), moved);
+    if (this.jumping) {
+      this.jumpV -= C.jumpGravity * dt;
+      this.jumpY += this.jumpV * dt;
+      if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; }
+    }
+    if (this.jumping) this.character.setPose(C.jumpPose);
+    else this.character.animate(dt, moved / Math.max(dt, 1e-6), moved);
     this.sync();
   }
 
@@ -95,15 +106,17 @@ export class Player {
     this.world.resolve(this.pos, CONFIG.player.radius);
     this.y = this.world.groundAt(x, z, CONFIG.ground.layers.road);
     this.vel.x = this.vel.z = 0;
+    this.jumpY = this.jumpV = 0;
     this.heading = heading;
     this.sync();
   }
 
   sync() {
-    poseBody(this.character, this.pos.x, this.y, this.pos.z, this.heading, this.kb);
+    const kb = this.kb;
+    poseBody(this.character, this.pos.x, this.y, this.pos.z, this.heading, { tilt: kb.tilt, lift: kb.lift, air: kb.air + this.jumpY });
   }
 
-  get position() { // (follows the body up when flying, so the camera does too)
+  get position() { // (follows the body up when flying, so the camera does too; not for a jump, so the jump shows)
     return new THREE.Vector3(this.pos.x, this.y + this.kb.air, this.pos.z);
   }
 }
