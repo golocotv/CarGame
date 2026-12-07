@@ -1,5 +1,6 @@
 // Other players: their character and their car, drawn from network snapshots shown a little in the past
 // (CONFIG.net.interpDelay) and interpolated, plus a name label. Also gives collision circles for them.
+import { emotePose } from '../player/emotes.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Character } from '../player/character.js';
@@ -151,6 +152,11 @@ class RemotePlayer {
       ch.rig.rotation.x = 0;
     }
     ch.group.visible = !driving || riding;
+    // emote: [18] = index + 1 into CONFIG.emotes.list (0 = none), [19] = seconds into it
+    const emote = !driving && B[18] >= 1 ? CONFIG.emotes.list[Math.round(B[18]) - 1] || null : null;
+    this.emote = emote;
+    this.emoteT = emote ? L(19) : 0;
+    if (!emote) this.slapAt = -1;
     if (!driving) {
       const x = L(1), z = L(3);
       // knocked over: tilt and lift come straight from the newest snapshot (tumbling can't be interpolated)
@@ -158,6 +164,7 @@ class RemotePlayer {
       poseBody(ch, x, L(2), z, kb.tilt ? B[4] : ang(4), kb);
       const moved = this.prevPos ? Math.hypot(x - this.prevPos.x, z - this.prevPos.z) : 0;
       if (kb.tilt || kb.lift) ch.setPose({ armL: -2.6, armR: -2.6, legL: 0.5, legR: -0.5 });
+      else if (emote) ch.setPose(emotePose(emote, this.emoteT, this.slapAt >= 0 ? this.emoteT - this.slapAt : -1));
       else ch.animate(dt, dt > 0 ? moved / dt : 0, moved);
       this.prevPos = { x, z };
     } else this.prevPos = null;

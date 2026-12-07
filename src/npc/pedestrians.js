@@ -14,6 +14,14 @@ export class Pedestrian {
     this.phase = 0;
     this.swing = 0;
     this.kb = new Knockback();
+    this.act = null; // reacting to a player: {name: 'wave'|'clap'|'five', t (<0 = about to), dur, x, z (who), slap}
+  }
+
+  // stop and wave / clap / high-five toward (x, z)
+  react(name, x, z, delay = 0) {
+    if (this.kb.active || this.mode === 'flee') return false;
+    this.act = { name, t: -delay, dur: CONFIG.emotes.duration[name], x, z, slap: -1 };
+    return true;
   }
 
   // a vehicle moving at (vx, vz) touched us at (dx, dz) away from its circle center
@@ -21,6 +29,7 @@ export class Pedestrian {
     if (!this.kb.launch(vx, vz, dx, dz)) return false;
     this.heading = this.kb.heading;
     this.idleT = 0;
+    this.act = null;
     return true;
   }
 
@@ -39,6 +48,7 @@ export class Pedestrian {
     if (this.idleT) this.lat = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.4);
     this.waitT = 0; this.stallT = 0; this.mode = 'walk';
     this.kb = new Knockback();
+    this.act = null;
     this.desired(this.pos);
     world.resolve(this.pos, this.circle.r);
     this.y = world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);
@@ -65,6 +75,7 @@ export class Pedestrian {
     this.heading = Math.atan2(this.fleeDir.x, this.fleeDir.z);
     this.fleeT = P.fleeTime;
     this.mode = 'flee';
+    this.act = null;
     this.active = true;
     this.circle.x = this.pos.x; this.circle.z = this.pos.z;
   }
@@ -113,6 +124,11 @@ export class Pedestrian {
     if (knocked) { // flying / lying / standing up
       if (m && (m.dx || m.dz)) ctx.world.move(this.pos, m.dx, m.dz, this.circle.r);
       if (!this.kb.active) this.rejoin();
+      return;
+    }
+    if (this.act) { // standing still, reacting to a player
+      this.act.t += dt;
+      if (this.act.t > this.act.dur) { this.act = null; this.rejoin(); }
       return;
     }
     if (this.mode === 'flee') {
@@ -217,6 +233,12 @@ export class Pedestrian {
     this.y += (g - this.y) * (1 - Math.exp(-14 * dt));
     const sp = this.moved / dt;
     if (this.kb.active) { this.swing = 0; return; }
+    if (this.act) { // face the player we're reacting to
+      const target = Math.atan2(this.act.x - this.pos.x, this.act.z - this.pos.z);
+      this.heading += Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading)) * (1 - Math.exp(-8 * dt));
+      this.swing += (0 - this.swing) * Math.min(1, dt * 6);
+      return;
+    }
     if (sp > 0.15 && (this.mode === 'walk' || this.mode === 'flee') && this.idleT <= 0) {
       const target = Math.atan2(this.pos.x - this.prevX, this.pos.z - this.prevZ);
       this.heading += Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading)) * (1 - Math.exp(-8 * dt));

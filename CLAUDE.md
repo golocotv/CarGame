@@ -35,7 +35,7 @@ src/
     props.js          trees, lamps, benches (InstancedMesh)
     paintshop.js      drive-through paint shop (stop inside, pick a color)
     roads.js          streets, sidewalks, curbs, plaza paving
-  player/             character, walking, animation
+  player/             character, walking, jumping, animation, emotes.js (wave, dance, clap, high five)
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive)
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)

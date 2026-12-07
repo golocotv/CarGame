@@ -1,5 +1,6 @@
 // NPC manager: keeps a fixed number of vehicles and people alive in a ring around the player,
 // respawning them out of view when they wander too far or get stuck. Owns the instanced meshes.
+import { npcEmotePose } from '../player/emotes.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { pushCircle } from '../collision.js';
@@ -261,6 +262,26 @@ export class Npcs {
   }
 
   // ------------------------------------------------------------ instances
+  // townspeople near (x, z) react to a player's emote ('wave' -> wave back, 'clap' -> clap along)
+  reactAround(x, z, name) {
+    const E = CONFIG.emotes;
+    for (const p of this.people) {
+      if (!p.active || p.act || p.knocked || Math.hypot(p.pos.x - x, p.pos.z - z) > E.reactRadius) continue;
+      if (Math.random() < E.reactChance) p.react(name, x, z, Math.random() * E.reactDelay);
+    }
+  }
+
+  // the nearest townsperson who can give you a high five, within `reach`
+  fivePartner(x, z, reach) {
+    let best = null, bd = reach;
+    for (const p of this.people) {
+      if (!p.active || p.knocked || p.mode === 'flee' || (p.act && p.act.name === 'five')) continue;
+      const d = Math.hypot(p.pos.x - x, p.pos.z - z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
   draw() {
     const P = CONFIG.npc.people, sh = this.shadows, pm = this.peopleMeshes;
     sh.begin();
@@ -299,6 +320,7 @@ export class Npcs {
       _m.scale(_v.set(p.scale, p.scale, p.scale));
       const sw = Math.sin(p.phase) * swing * p.swing;
       const pose = kb.active ? kb.pose(_pose)
+        : p.act ? npcEmotePose(p.act, _pose)
         : p.mode === 'flee' ? { legL: sw * 1.6, legR: -sw * 1.6, armL: -2.7 + Math.sin(p.phase * 2) * 0.4, armR: -2.7 - Math.sin(p.phase * 2) * 0.4, lean: 0.15 }
         : { legL: sw, legR: -sw, armL: -sw * 0.8, armR: sw * 0.8, lean: 0 };
       pm.set(p.slot, _m, pose);

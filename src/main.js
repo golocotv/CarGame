@@ -17,6 +17,7 @@ import { Remotes } from './net/remotes.js';
 import { resolveLook } from './player/look.js';
 import { SEATS, PERSON_HIP } from './npc/models.js';
 import { VEHICLE_KINDS, paintIndex } from './net/remotes.js';
+import { Burst } from './player/emotes.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -187,6 +188,59 @@ function fleetCircles(but) {
   const out = [];
   for (const v of fleet) if (v !== but) out.push(...v.circles());
   return out;
+}
+
+// ---------------------------------------------------------------- emotes and high fives
+const burst = new Burst();
+scene.add(burst.mesh);
+document.querySelectorAll('#emotes button').forEach((b, i) => {
+  b.textContent = CONFIG.emotes.icons[i];
+  b.title = b.ariaLabel = CONFIG.emotes.labels[i];
+});
+
+function doEmote(name) {
+  const E = CONFIG.emotes;
+  if (name !== 'five') {
+    if (player.startEmote(name) && npcs) {
+      if (name === 'wave') npcs.reactAround(player.pos.x, player.pos.z, 'wave'); // they wave back
+      else if (name === 'dance') npcs.reactAround(player.pos.x, player.pos.z, 'clap'); // and clap when you dance
+    }
+    return;
+  }
+  // high five: a friend nearby, or else a townsperson
+  let friend = null, fd = E.fiveReach;
+  if (remotes) for (const r of remotes.list.values()) {
+    if (!r.ready || r.character.group.parent !== r.group || !r.character.group.visible) continue; // driving
+    const g = r.character.group.position, d = Math.hypot(g.x - player.pos.x, g.z - player.pos.z);
+    if (d < fd) { fd = d; friend = r; }
+  }
+  const npc = friend ? null : npcs?.fivePartner(player.pos.x, player.pos.z, E.fiveReach);
+  const who = friend ? friend.character.group.position : npc ? npc.pos : null;
+  if (!player.startEmote('five', who ? { x: who.x, z: who.z } : null)) return;
+  if (npc) { npc.react('five', player.pos.x, player.pos.z); player.emote.npc = npc; }
+  if (!who) toast('Acercate a alguien para chocar los cinco');
+}
+
+// the moment two raised hands meet
+function updateHighFive() {
+  const E = CONFIG.emotes, me = player.emote;
+  if (!me || me.name !== 'five' || me.slap >= 0) return;
+  let other = null, name = '';
+  if (me.npc) {
+    if (me.npc.act?.name === 'five' && me.npc.act.t >= E.npcFiveSlapAt) { other = me.npc.pos; me.npc.act.slap = me.npc.act.t; me.npc.act.dur = me.npc.act.t + E.afterSlap; }
+    else if (!me.npc.act) me.npc = null; // knocked over or gone
+  } else if (remotes) {
+    for (const r of remotes.list.values()) { // a friend with their hand up, close by
+      if (r.emote !== 'five' || !r.character.group.visible) continue;
+      const g = r.character.group.position;
+      if (Math.hypot(g.x - player.pos.x, g.z - player.pos.z) < E.fiveReach) { other = g; name = r.name; r.slapAt = r.emoteT; break; }
+    }
+  }
+  if (!other) return;
+  me.slap = me.t;
+  me.end = me.t + E.afterSlap;
+  burst.fire((player.pos.x + other.x) / 2, player.y + 2.05 * player.character.scale, (player.pos.z + other.z) / 2);
+  toast(name ? `¡Chocaste los cinco con ${name}!` : '¡Choque de cinco!');
 }
 
 // ---------------------------------------------------------------- Basílica lookout
@@ -385,6 +439,7 @@ function sendState(dt) {
     r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
     r(p.tilt), r(p.lift), // tumbling after being hit by a car
     VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
+    p.emote && state === 'onFoot' ? CONFIG.emotes.list.indexOf(p.emote.name) + 1 : 0, p.emote ? r(p.emote.t) : 0,
   ]);
 }
 
@@ -419,6 +474,9 @@ renderer.setAnimationLoop(() => {
       if (target) enterVehicle(target);
       else if (door) enterTower();
     }
+    const emote = inp.emote >= 0 ? inp.emote : inp.pick; // buttons or keys 1-4
+    if (emote >= 0 && emote < CONFIG.emotes.list.length && !switching) doEmote(CONFIG.emotes.list[emote]);
+    updateHighFive();
     if (!switching) player.object.visible = !followcam.update(dt, inp, player.position);
     trimBorrowed();
   } else if (vehicle && state === 'driving') {
@@ -447,6 +505,7 @@ renderer.setAnimationLoop(() => {
     if (inp.interact && !switching) exitTower();
   }
   if (player) sendState(dt);
+  burst.update(dt);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);

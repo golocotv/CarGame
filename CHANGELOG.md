@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 11.0 | Emotes: wave, dance, clap; high fives with friends and townspeople (they also wave back and clap along) |
 | 10.0 | Jump (Espacio / Saltar); run faster, with a Correr button on the phone |
 | 9.0 | Paint shop behind the Basílica (drive in, pick a color); lookout on top of a Basílica tower |
 | 8.0 | Take and drive any vehicle (cars, taxis, colectivos, ambulance, trucks, motos, bikes); Parque Ameghino streets visible |

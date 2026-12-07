@@ -104,17 +104,19 @@ export class Character {
   setPose(p) {
     this.posed = !!p;
     if (!p) return;
-    this.limbs.armL.rotation.set(p.armL, 0, -0.3);
-    this.limbs.armR.rotation.set(p.armR, 0, 0.3);
+    // optional: armLz/armRz (sideways), bob (m up), twist (body turn, radians)
+    this.limbs.armL.rotation.set(p.armL, 0, p.armLz ?? -0.3);
+    this.limbs.armR.rotation.set(p.armR, 0, p.armRz ?? 0.3);
     this.limbs.legL.rotation.set(p.legL, 0, -0.15);
     this.limbs.legR.rotation.set(p.legR, 0, 0.15);
-    this.rig.position.y = 0;
+    this.rig.position.y = p.bob || 0;
     this.rig.rotation.x = 0;
+    this.rig.rotation.y = p.twist || 0;
   }
 
   // speed: current ground speed (m/s); dist: meters moved this frame
   animate(dt, speed, dist) {
-    if (this.posed) { this.limbs.legL.rotation.z = this.limbs.legR.rotation.z = 0; this.posed = false; }
+    if (this.posed) { this.limbs.legL.rotation.z = this.limbs.legR.rotation.z = 0; this.rig.rotation.y = 0; this.posed = false; }
     const C = CONFIG.player;
     const runT = THREE.MathUtils.clamp((speed - C.walkSpeed) / (C.runSpeed - C.walkSpeed), 0, 1);
     const target = speed > 0.05 ? 1 : 0;

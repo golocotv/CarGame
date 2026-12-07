@@ -60,6 +60,12 @@
     body.onFoot.touch #foot-buttons, .coarse body.onFoot #foot-buttons { display: block; }
     #foot-buttons .btn { position: fixed; }
     #btn-jump { right: 24px; bottom: 28px; min-width: 100px; min-height: 100px; border-radius: 50px; }
+    #emotes { display: none; position: fixed; right: 16px; top: 16px; gap: 8px; z-index: 2; }
+    body.onFoot #emotes { display: flex; }
+    #emotes button {
+      width: 50px; height: 50px; border-radius: 25px; border: 2px solid rgba(255, 255, 255, 0.75);
+      background: rgba(30, 40, 50, 0.4); font-size: 24px; padding: 0; touch-action: none; -webkit-tap-highlight-color: transparent;
+    }
     #btn-run { right: 140px; bottom: 28px; min-width: 90px; min-height: 90px; border-radius: 45px; }
     body.onFoot.near-car #enter { display: block; }
     #drive-buttons { display: none; }
@@ -156,8 +162,11 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar · R reiniciar</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
+  <div id="emotes">
+    <button type="button" data-tap="emote0"></button><button type="button" data-tap="emote1"></button><button type="button" data-tap="emote2"></button><button type="button" data-tap="emote3"></button>
+  </div>
   <div id="foot-buttons">
     <button id="btn-jump" class="btn" data-tap="jump">Saltar</button>
     <button id="btn-run" class="btn" data-hold="run">Correr</button>

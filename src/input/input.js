@@ -33,6 +33,7 @@ export class Input {
       interact: kb.took('KeyE') || taps.has('interact'),
       reset: kb.took('KeyR') || taps.has('reset'),
       jump: kb.took('Space') || taps.has('jump'),
+      emote: [0, 1, 2, 3].findIndex((i) => taps.has(`emote${i}`)), // emote buttons: 0-based, -1 = none
       pick: [1, 2, 3, 4, 5, 6, 7, 8, 9].findIndex((n) => kb.took(`Digit${n}`)), // number keys: 0-based, -1 = none
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),

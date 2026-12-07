@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { Character } from './character.js';
 import { pushCircle } from '../collision.js';
 import { Knockback } from './knockback.js';
+import { emotePose } from './emotes.js';
 
 
 
@@ -19,6 +20,7 @@ export class Player {
     this.heading = facing; // radians; 0 = facing +Z
     this.kb = new Knockback();
     this.jumpY = 0; this.jumpV = 0; // jumping: height above the ground and vertical speed
+    this.emote = null; // {name, t, end, target: {x, z} | null, slap: t of the high five or -1}
     this.sync();
   }
 
@@ -34,6 +36,14 @@ export class Player {
     this.heading = this.kb.heading;
     this.vel.x = this.vel.z = 0;
     this.jumpY = this.jumpV = 0;
+    this.emote = null;
+    return true;
+  }
+
+  // start an emote (see emotes.js); target: someone to face (high five). False if we can't right now.
+  startEmote(name, target = null) {
+    if (this.knocked || this.jumping) return false;
+    this.emote = { name, t: 0, end: CONFIG.emotes.duration[name], target, slap: -1 };
     return true;
   }
 
@@ -58,6 +68,11 @@ export class Player {
     let mz = fz * input.forward + rz * input.right;
     const mag = Math.hypot(mx, mz);
     if (mag > 1) { mx /= mag; mz /= mag; }
+    const E = this.emote;
+    if (E) { // moving or jumping ends an emote
+      E.t += dt;
+      if (mag > 0.1 || input.jump || E.t > E.end) this.emote = null;
+    }
 
     const speed = (input.fast ? C.runSpeed : C.walkSpeed) * Math.min(mag, 1);
     // jump: straight up from the ground; less steering while in the air
@@ -81,7 +96,12 @@ export class Player {
       this.vel.z = (this.pos.z - before.z) / dt;
     }
 
-    if (mag > 0.01) {
+    const face = this.emote?.target;
+    if (face) {
+      const target = Math.atan2(face.x - this.pos.x, face.z - this.pos.z);
+      const d = Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading));
+      this.heading += d * (1 - Math.exp(-CONFIG.emotes.turnRate * dt));
+    } else if (mag > 0.01) {
       const target = Math.atan2(mx, mz);
       let d = target - this.heading;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -97,6 +117,7 @@ export class Player {
       if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; }
     }
     if (this.jumping) this.character.setPose(C.jumpPose);
+    else if (this.emote) this.character.setPose(emotePose(this.emote.name, this.emote.t, this.emote.slap >= 0 ? this.emote.t - this.emote.slap : -1));
     else this.character.animate(dt, moved / Math.max(dt, 1e-6), moved);
     this.sync();
   }
@@ -107,6 +128,7 @@ export class Player {
     this.y = this.world.groundAt(x, z, CONFIG.ground.layers.road);
     this.vel.x = this.vel.z = 0;
     this.jumpY = this.jumpV = 0;
+    this.emote = null;
     this.heading = heading;
     this.sync();
   }
