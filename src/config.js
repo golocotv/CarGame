@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '11.0',
+  version: '12.0',
 
   dataUrl: 'data/city.json',
 
@@ -182,6 +182,58 @@ export const CONFIG = {
     reactDelay: 0.7, // s: up to this long before they react
     turnRate: 8, // 1/s: turning to face the one you high-five
     burst: { count: 10, time: 0.45, speed: 2.2, size: 0.09, color: '#FFE27A' },
+  },
+
+  // Coins around town (each player has their own, saved on the device). Same spots for everyone.
+  coins: {
+    seed: 20251207,
+    sidewalk: 70, plaza: 22, park: 26, street: 45, // how many in each kind of place
+    maxRadius: 430, // m from the monument
+    minSpacing: 9, // m between coins
+    respawnMin: 10, // minutes until a collected coin comes back
+    value: 1,
+    towerValue: 10, // the big coin on top of the Basílica tower (collected by going up)
+    towerScale: 3,
+    radius: 0.32, thick: 0.07, height: 1.0, // m (height: center above the ground)
+    reach: 0.9, // m: on foot, how close counts as touching it
+    spin: 2.5, bob: 0.1,
+    color: '#F2C230', emissive: '#4A3500',
+    burstColor: '#FFE27A',
+  },
+
+  // Coins for things you do (each once, except high fives)
+  rewards: {
+    storageKey: 'lujan-wallet-v1',
+    highFiveNpc: 1, // each townsperson once
+    highFiveFriend: 2, // each friend at most every friendCooldown s
+    friendCooldown: 20,
+    newPaint: 5, // first time you use each color
+    newVehicle: 10, // first time you drive each kind
+    firstTower: 20, // first time up the tower (plus the tower coin)
+    kindNames: {
+      own: 'tu auto', car: 'auto', taxi: 'taxi', pickup: 'camioneta', moto: 'moto', bike: 'bici',
+      bus: 'colectivo', ambulance: 'ambulancia', truck: 'camión', garbage: 'camión de basura',
+    },
+  },
+
+  // Shop at the paint booth: special paints (driving in) and hats (walking in)
+  shop: {
+    paints: [
+      { hex: '#E8B931', name: 'Dorado', price: 30 },
+      { hex: '#C9CDD2', name: 'Plateado', price: 25 },
+      { hex: '#E77FB0', name: 'Rosa', price: 15 },
+      { hex: '#8FD14F', name: 'Verde lima', price: 15 },
+      { hex: '#8A5CC9', name: 'Violeta', price: 15 },
+      { hex: '#F07F2D', name: 'Naranja', price: 15 },
+      { hex: '#38C7C9', name: 'Turquesa', price: 20 },
+    ],
+    // index + 1 is the hat number (0 = none); see Character.setHat
+    hats: [
+      { id: 'boina', name: 'Boina', price: 15, color: '#1F2A44' },
+      { id: 'sombrero', name: 'Sombrero', price: 25, color: '#7A5532' },
+      { id: 'galera', name: 'Galera', price: 40, color: '#1A1A1A', band: '#B8312F' },
+      { id: 'corona', name: 'Corona', price: 80, color: '#E8B931' },
+    ],
   },
 
   // Basílica lookout: walk to the front door, go up the north-front tower and look over the town

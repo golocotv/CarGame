@@ -34,6 +34,33 @@ function taper(b, x, z, y0, y1, rTop, rBottom, col) {
   b.geometry(g, new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z), col);
 }
 
+// hats sit on a 1.75 m person's head (top of the head at y ≈ 1.75); the rig scales them with the body
+function hatGeometry(H) {
+  const b = new GeoBuilder(), c = color(H.color);
+  const cyl = (r0, r1, h, y, n, col, tiltX = 0) => b.geometry(new THREE.CylinderGeometry(r0, r1, h, n),
+    new THREE.Matrix4().makeTranslation(0, y, -0.01).multiply(new THREE.Matrix4().makeRotationX(tiltX)), col);
+  if (H.id === 'boina') { // flat beret, tipped back a little
+    cyl(0.15, 0.13, 0.06, 1.775, 10, c, -0.15);
+    cyl(0.012, 0.012, 0.04, 1.82, 4, c);
+  } else if (H.id === 'sombrero') { // wide brim, round crown
+    cyl(0.25, 0.25, 0.025, 1.73, 14, c);
+    cyl(0.11, 0.13, 0.13, 1.8, 10, c);
+    cyl(0.131, 0.131, 0.03, 1.76, 10, color('#3A2615'));
+  } else if (H.id === 'galera') { // top hat with a band
+    cyl(0.19, 0.19, 0.02, 1.745, 14, c);
+    cyl(0.115, 0.115, 0.24, 1.87, 12, c);
+    cyl(0.117, 0.117, 0.04, 1.775, 12, color(H.band || '#B8312F'));
+  } else if (H.id === 'corona') { // band with five points
+    cyl(0.13, 0.12, 0.07, 1.77, 10, c);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      b.geometry(new THREE.ConeGeometry(0.035, 0.09, 4),
+        new THREE.Matrix4().makeTranslation(Math.sin(a) * 0.115, 1.845, Math.cos(a) * 0.115 - 0.01), c);
+    }
+  }
+  return b.build();
+}
+
 export class Character {
   // look: from player/look.js (indices); null = the default look
   constructor(look = null) {
@@ -45,6 +72,8 @@ export class Character {
     const shirt = color(L.shirt);
     const id = new THREE.Matrix4();
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.material = material;
+    this.hatN = 0;
 
     this.group = new THREE.Group();
     this.group.name = 'player';
@@ -98,6 +127,18 @@ export class Character {
 
     this.phase = 0;
     this.amount = 0; // 0 idle .. 1 full swing
+  }
+
+  // hat number from CONFIG.shop.hats (index + 1; 0 = none)
+  setHat(n) {
+    if (n === this.hatN) return;
+    this.hatN = n;
+    if (this.hat) { this.rig.remove(this.hat); this.hat.geometry.dispose(); this.hat = null; }
+    const H = CONFIG.shop.hats[n - 1];
+    if (!H) return;
+    const geo = hatGeometry(H);
+    this.hat = new THREE.Mesh(geo, this.material);
+    this.rig.add(this.hat);
   }
 
   // fixed limb pose while knocked over ({armL, armR, legL, legR} radians), or null to go back to walking

@@ -49,6 +49,7 @@ export class Pedestrian {
     this.waitT = 0; this.stallT = 0; this.mode = 'walk';
     this.kb = new Knockback();
     this.act = null;
+    this.fived = false; // gave this player a high five already (one coin each)
     this.desired(this.pos);
     world.resolve(this.pos, this.circle.r);
     this.y = world.groundAt(this.pos.x, this.pos.z, CONFIG.ground.layers.road);

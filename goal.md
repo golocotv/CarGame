@@ -63,7 +63,7 @@ The town follows the Spanish colonial **damero** (grid) layout used in most Arge
 | 2 | Full 7×7 grid with generic houses and shops | The town reads as "Argentine pueblo," not generic city |
 | 3 | Walking character + collision | Can walk the whole town without clipping through walls |
 | 4 | Drivable car, enter/exit | Can walk to the car, get in, drive a lap around the plaza, get out |
-| 5 (optional) | Day/night, parked cars, simple NPC traffic, sounds. **Started:** NPC traffic (cars, pickups, motorcycles, bicycles) and pedestrians, added at the owner's request. Also at the owner's request: a drive-through paint shop (taller de pintura, behind the Basílica on Bartolomé Mitre) and a lookout on top of a Basílica tower (enter at the main door) | Traffic flows without jams or overlaps; people walk sidewalks and cross at corners; ≥30 fps on a phone |
+| 5 (optional) | Day/night, parked cars, simple NPC traffic, sounds. **Started:** NPC traffic (cars, pickups, motorcycles, bicycles) and pedestrians, added at the owner's request. Also at the owner's request: a drive-through paint shop (taller de pintura, behind the Basílica on Bartolomé Mitre) and a lookout on top of a Basílica tower (enter at the main door); emotes and high fives; coins (personal, saved on the device) with a paint-booth shop for special paints and hats | Traffic flows without jams or overlaps; people walk sidewalks and cross at corners; ≥30 fps on a phone |
 
 ## Risks and weak assumptions
 - **"Feels like Argentina" is subjective.** Without reference photos of a specific town, the result will be a generic Spanish-colonial grid. **Decision needed:** pick a real reference town (e.g. a Buenos Aires province town) or accept a generic version.

@@ -50,7 +50,7 @@ export class Remotes {
 
 // vehicle kinds and paint colors travel as indices into these lists (same on every device)
 export const VEHICLE_KINDS = ['own', ...Object.keys(CONFIG.npc.kinds)];
-const PAINTS = [...new Set([CONFIG.car.color, ...CONFIG.avatar.carColors, ...Object.values(CONFIG.npc.kinds).flatMap((k) => k.colors)])];
+const PAINTS = [...new Set([CONFIG.car.color, ...CONFIG.avatar.carColors, ...Object.values(CONFIG.npc.kinds).flatMap((k) => k.colors), ...CONFIG.shop.paints.map((p) => p.hex)])];
 export function paintIndex(hex) { return Math.max(0, PAINTS.indexOf(hex)); }
 
 class RemotePlayer {
@@ -152,6 +152,7 @@ class RemotePlayer {
       ch.rig.rotation.x = 0;
     }
     ch.group.visible = !driving || riding;
+    this.character.setHat(Math.max(0, Math.min(CONFIG.shop.hats.length, Math.round(B[20])))); // [20]: hat (0 = none)
     // emote: [18] = index + 1 into CONFIG.emotes.list (0 = none), [19] = seconds into it
     const emote = !driving && B[18] >= 1 ? CONFIG.emotes.list[Math.round(B[18]) - 1] || null : null;
     this.emote = emote;

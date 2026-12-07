@@ -18,6 +18,9 @@ import { resolveLook } from './player/look.js';
 import { SEATS, PERSON_HIP } from './npc/models.js';
 import { VEHICLE_KINDS, paintIndex } from './net/remotes.js';
 import { Burst } from './player/emotes.js';
+import { Wallet } from './rewards/wallet.js';
+import { Coins } from './rewards/coins.js';
+import { Shop } from './ui/shop.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -58,8 +61,12 @@ let state = params.has('debug') && params.has('fly') ? 'fly' : 'onFoot';
 let flycam = null, player = null, followcam = null, car = null, chasecam = null, npcs = null;
 let switching = false;
 
+let shop = null; // paint booth menus (ui/shop.js), created below
+
 function setState(next) {
   document.body.classList.remove('onFoot', 'driving', 'fly', 'tower');
+  if (next !== 'driving') shop?.showPaint(false);
+  if (next !== 'onFoot') shop?.showHats(false);
   document.body.classList.add(next);
   state = next;
 }
@@ -118,6 +125,7 @@ function enterVehicle(target) {
     else player.object.visible = false;
     chasecam.reset(vehicle, followcam.yaw);
     setState('driving');
+    if (wallet.once(`drive:${vehicle.kind}`)) award(CONFIG.rewards.newVehicle, `¡Primera vez en ${CONFIG.rewards.kindNames[vehicle.kind] || 'este vehículo'}!`);
   });
 }
 
@@ -227,13 +235,21 @@ function updateHighFive() {
   if (!me || me.name !== 'five' || me.slap >= 0) return;
   let other = null, name = '';
   if (me.npc) {
-    if (me.npc.act?.name === 'five' && me.npc.act.t >= E.npcFiveSlapAt) { other = me.npc.pos; me.npc.act.slap = me.npc.act.t; me.npc.act.dur = me.npc.act.t + E.afterSlap; }
+    if (me.npc.act?.name === 'five' && me.npc.act.t >= E.npcFiveSlapAt) {
+      other = me.npc.pos; me.npc.act.slap = me.npc.act.t; me.npc.act.dur = me.npc.act.t + E.afterSlap;
+      if (!me.npc.fived) { me.npc.fived = true; setTimeout(() => award(CONFIG.rewards.highFiveNpc), 300); } // each townsperson once
+    }
     else if (!me.npc.act) me.npc = null; // knocked over or gone
   } else if (remotes) {
     for (const r of remotes.list.values()) { // a friend with their hand up, close by
       if (r.emote !== 'five' || !r.character.group.visible) continue;
       const g = r.character.group.position;
-      if (Math.hypot(g.x - player.pos.x, g.z - player.pos.z) < E.fiveReach) { other = g; name = r.name; r.slapAt = r.emoteT; break; }
+      if (Math.hypot(g.x - player.pos.x, g.z - player.pos.z) < E.fiveReach) {
+        other = g; name = r.name; r.slapAt = r.emoteT;
+        const now = performance.now() / 1000;
+        if (!(now - (r.fivedAt ?? -1e9) < CONFIG.rewards.friendCooldown)) { r.fivedAt = now; setTimeout(() => award(CONFIG.rewards.highFiveFriend), 300); }
+        break;
+      }
     }
   }
   if (!other) return;
@@ -254,6 +270,9 @@ function enterTower() {
     player.object.visible = false;
     towercam.start(spots.basilica.top);
     setState('tower');
+    const tc = coins?.tower;
+    if (tc?.on) { coins.takeCoin(tc); award(CONFIG.coins.towerValue, '¡Moneda de la torre!'); }
+    if (wallet.once('tower')) setTimeout(() => award(CONFIG.rewards.firstTower, '¡Primera vez en la torre!'), 1500);
     toast(isPhone ? 'Arrastrá para mirar · joystick para el zoom' : 'Mirá con el mouse · W/S zoom · E bajar');
   });
 }
@@ -270,56 +289,65 @@ function exitTower() {
   });
 }
 
-// ---------------------------------------------------------------- paint shop: stop inside, pick a color
-const paintEl = document.getElementById('paint');
-let paintDone = false, paintMenu = false, paintWarned = false;
-CONFIG.avatar.carColors.forEach((hex, i) => {
-  const b = document.createElement('button');
-  b.className = 'lb-swatch';
-  b.type = 'button';
-  b.style.background = hex;
-  b.dataset.hex = hex;
-  b.setAttribute('aria-label', `Color ${i + 1}`);
-  b.addEventListener('click', (e) => { e.stopPropagation(); choosePaint(hex); });
-  paintEl.querySelector('.paint-colors').appendChild(b);
-});
+// ---------------------------------------------------------------- coins, rewards, shop (personal, saved on this device)
+const wallet = new Wallet();
+let coins = null;
+const coinsEl = document.getElementById('coins');
+if (params.has('debug')) coinsEl.style.top = '40px'; // below the debug overlay
+const coinBurst = new Burst(CONFIG.coins.burstColor);
+scene.add(coinBurst.mesh);
+function showCoins(delta = 0) {
+  coinsEl.querySelector('span').textContent = wallet.coins;
+  if (delta > 0) { coinsEl.classList.remove('pop'); void coinsEl.offsetWidth; coinsEl.classList.add('pop'); }
+}
+wallet.onChange = showCoins;
+showCoins();
 
-function showPaintMenu(on) {
-  if (on === paintMenu) return;
-  paintMenu = on;
-  document.body.classList.toggle('paint-menu', on);
-  if (on) {
-    for (const b of paintEl.querySelectorAll('.lb-swatch')) b.classList.toggle('sel', b.dataset.hex === vehicle.paint);
-    document.exitPointerLock?.(); // the mouse is needed to click a color
+function award(n, text = '') {
+  wallet.add(n);
+  if (text) toast(`${text} +${n} ${n === 1 ? 'moneda' : 'monedas'}`);
+}
+
+function collectCoins(circles) {
+  if (!coins) return;
+  for (const c of coins.collect(circles)) {
+    award(CONFIG.coins.value);
+    coinBurst.fire(c.x, c.y, c.z);
   }
 }
 
-function choosePaint(hex) {
-  const shop = spots?.paintShop;
-  if (!paintMenu || !vehicle || !shop || shop.job) return;
-  showPaintMenu(false);
-  shop.start(vehicle, hex);
-}
+// paint booth: stop inside driving to pick a color; walk in to buy and wear hats
+shop = new Shop(wallet, {
+  toast,
+  paint: (hex) => { if (vehicle && spots?.paintShop && !spots.paintShop.job) spots.paintShop.start(vehicle, hex); },
+  hat: (n) => player.character.setHat(n),
+});
+let paintDone = false, paintWarned = false;
 
 function updatePaintShop(dt, inp) {
-  const shop = spots?.paintShop;
-  if (!shop) return;
-  const job = shop.job;
+  const booth = spots?.paintShop;
+  if (!booth) return;
+  const job = booth.job;
   if (job) {
-    if (shop.update(dt)) {
+    if (booth.update(dt)) {
       paintDone = true;
       toast('¡Quedó como nuevo!');
-      if (job.car === car) rememberCarColor(car.paint); // your own car keeps the color next time
+      if (job.car === car) { // your own car keeps the color next time
+        if (CONFIG.avatar.carColors.includes(car.paint)) { rememberCarColor(car.paint); wallet.carPaint = null; }
+        else wallet.carPaint = { hex: car.paint, base: loadSaved().look.car };
+        wallet.save();
+      }
+      if (wallet.once(`paint:${job.paint}`)) award(CONFIG.rewards.newPaint, '¡Color nuevo!');
     }
     return;
   }
-  const inside = shop.inside(vehicle.pos.x, vehicle.pos.z);
-  if (!inside) { paintDone = false; paintWarned = false; showPaintMenu(false); return; }
+  const inside = booth.inside(vehicle.pos.x, vehicle.pos.z);
+  if (!inside) { paintDone = false; paintWarned = false; shop.showPaint(false); return; }
   const slow = Math.abs(vehicle.speed) < CONFIG.paintShop.maxSpeed;
   if (!paintDone && !slow && !paintWarned) { paintWarned = true; toast('Taller de pintura: frená para elegir color'); }
-  showPaintMenu(!paintDone && slow);
+  shop.showPaint(!paintDone && slow, vehicle.paint);
   const hex = CONFIG.avatar.carColors[inp.pick];
-  if (paintMenu && hex) choosePaint(hex); // number keys on a keyboard
+  if (shop.paintOpen && hex) shop.pickPaint(hex, 0); // number keys on a keyboard
 }
 
 // ---------------------------------------------------------------- boot: lobby (city loads meanwhile), then the game
@@ -350,7 +378,11 @@ async function boot() {
     scene.add(player.object);
     followcam = new FollowCam(camera, world, facing + Math.PI);
     world_ = world; cityData = city;
-    car = new Car(world, city, { paint: resolveLook(choice.look).car, slot });
+    const special = wallet.carPaint && wallet.carPaint.base === choice.look.car ? wallet.carPaint.hex : null;
+    car = new Car(world, city, { paint: special || resolveLook(choice.look).car, slot });
+    player.character.setHat(wallet.hat);
+    coins = new Coins(city, world, spots?.basilica?.top || null, wallet);
+    scene.add(coins.mesh);
     scene.add(car.object);
     fleet = [car];
     chasecam = new ChaseCam(camera, world);
@@ -413,7 +445,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, choosePaint, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -440,6 +472,7 @@ function sendState(dt) {
     r(p.tilt), r(p.lift), // tumbling after being hit by a car
     VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
     p.emote && state === 'onFoot' ? CONFIG.emotes.list.indexOf(p.emote.name) + 1 : 0, p.emote ? r(p.emote.t) : 0,
+    wallet.hat, // hat (0 = none)
   ]);
 }
 
@@ -474,6 +507,8 @@ renderer.setAnimationLoop(() => {
       if (target) enterVehicle(target);
       else if (door) enterTower();
     }
+    collectCoins([{ x: player.pos.x, z: player.pos.z, r: CONFIG.coins.reach }]);
+    shop.showHats(!!spots?.paintShop?.inside(player.pos.x, player.pos.z) && !player.knocked, wallet.hat);
     const emote = inp.emote >= 0 ? inp.emote : inp.pick; // buttons or keys 1-4
     if (emote >= 0 && emote < CONFIG.emotes.list.length && !switching) doEmote(CONFIG.emotes.list[emote]);
     updateHighFive();
@@ -489,10 +524,11 @@ renderer.setAnimationLoop(() => {
     const painting = !!spots?.paintShop?.job;
     vehicle.update(dt, switching || painting ? null : inp, dyn);
     updatePaintShop(dt, inp);
+    collectCoins(vehicle.circles());
     for (const v of fleet) if (v !== vehicle) v.update(dt, null);
     if (vehicle.twoWheel) ridePose(vehicle, dt);
     if (inp.reset && !switching) vehicle.reset();
-    if (inp.interact && !switching && !painting) { showPaintMenu(false); exitVehicle(); }
+    if (inp.interact && !switching && !painting) { shop.showPaint(false); exitVehicle(); }
     chasecam.update(dt, inp, vehicle);
   } else if (state === 'tower') {
     const T = CONFIG.tower;
@@ -506,6 +542,8 @@ renderer.setAnimationLoop(() => {
   }
   if (player) sendState(dt);
   burst.update(dt);
+  coinBurst.update(dt);
+  coins?.update(dt);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);

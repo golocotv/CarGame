@@ -49,9 +49,9 @@ export function npcEmotePose(act, out) {
 
 // star burst where two hands meet
 export class Burst {
-  constructor() {
+  constructor(col = CONFIG.emotes.burst.color) {
     const B = CONFIG.emotes.burst;
-    this.mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: B.color }), B.count);
+    this.mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: col }), B.count);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.dirs = [];

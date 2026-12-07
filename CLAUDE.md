@@ -39,11 +39,12 @@ src/
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive)
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring)
+  rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device)
   net/                multiplayer: mqtt.js (minimal client), net.js (rooms, validates input), remotes.js (other players)
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision, chase camera, towercam.js (Basílica lookout)
   collision.js        2D (XZ-plane) collision against footprints
-  ui/                 lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
+  ui/                 shop.js (paint booth: special paints, hats), lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
 data/
   raw/lujan.osm       original OSM export (read-only)
   city.json           output of the conversion script; what the game loads
