@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 18.0 | Day and night (16-minute day, same sky for everyone in a room): sunset colors, stars, glowing streetlights, headlights on every car |
 | 17.0 | Races: "Vuelta a la plaza" and "Gran vuelta" time trials with checkered gates and saved records (friends see your times); coin race in rooms: the same orange coins for everyone, first to grab wins |
 | 16.0 | Missions: townspeople with a "!" ask for a ride (taxi) or a delivery; driving a colectivo offers a route; coins as reward |
 | 15.0 | Quick chat (fixed phrases in a bubble; "¡Hola!" makes townspeople wave); ride as a passenger in a friend's vehicle; rooms connect to both relay servers at once (faster when one is down) |

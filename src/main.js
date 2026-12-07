@@ -27,6 +27,7 @@ import { Bubble } from './ui/bubble.js';
 import { Missions } from './missions/missions.js';
 import { Races } from './races/races.js';
 import { CoinRush } from './races/rush.js';
+import { DayNight } from './world/daynight.js';
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 for (const id of ['version', 'lb-version']) document.getElementById(id).textContent = `v${CONFIG.version}`;
@@ -46,7 +47,8 @@ const camera = new THREE.PerspectiveCamera(R.fov, innerWidth / innerHeight, R.ne
 
 // lights
 const Lc = CONFIG.lighting;
-scene.add(new THREE.HemisphereLight(Lc.hemiSky, Lc.hemiGround, Lc.hemiIntensity));
+const hemi = new THREE.HemisphereLight(Lc.hemiSky, Lc.hemiGround, Lc.hemiIntensity);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(Lc.sunColor, Lc.sunIntensity);
 const el = THREE.MathUtils.degToRad(Lc.sunElevationDeg);
 const az = THREE.MathUtils.degToRad(Lc.sunAzimuthDeg); // compass bearing: 0 = north (-Z), 90 = east (+X)
@@ -458,6 +460,7 @@ const wallet = new Wallet();
 let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
+let dayNight = null;
 let minimap = null, missions = null, missionPins = [], races = null, rush = null;
 const rushEl = document.getElementById('rush');
 
@@ -572,7 +575,8 @@ async function boot() {
   // debug shortcuts skip the lobby and use the saved look
   const skipLobby = params.has('debug') && (params.has('fly') || params.has('drive') || params.has('nolobby'));
   const choice = skipLobby ? { ...loadSaved(), net: null } : await new Lobby().show();
-  const { group, city, world, spots: sp } = await cityLoad;
+  const { group, city, world, spots: sp, lamps } = await cityLoad;
+  dayNight = new DayNight(scene, { sun, hemi, sky }, lamps);
   spots = sp;
   scene.add(group);
   if (state === 'fly') {
@@ -808,6 +812,12 @@ renderer.setAnimationLoop(() => {
   coinBurst.update(dt);
   coins?.update(dt);
   updateMiniMap(dt);
+  if (dayNight) {
+    dayNight.update(dt, camera, npcs?.vehicles || []);
+    const n = dayNight.night;
+    for (const v of fleet) v.lights.base = v === vehicle && state === 'driving' ? n : 0;
+    if (remotes) for (const r of remotes.list.values()) if (r.vehicle?.lights) r.vehicle.lights.base = r.driving ? n : 0;
+  }
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);

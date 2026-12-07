@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '17.0',
+  version: '18.0',
 
   dataUrl: 'data/city.json',
 
@@ -74,6 +74,29 @@ export const CONFIG = {
     sunIntensity: 2.2,
     sunElevationDeg: 35,
     sunAzimuthDeg: 300, // compass bearing: 270 = west, 300 = west-north-west (afternoon, southern hemisphere)
+  },
+
+  // Day and night (src/world/daynight.js): from the clock, so everyone in a room has the same sky
+  dayNight: {
+    cycleMin: 16, // minutes for a whole day
+    offset: 0, // shift the cycle (0..1)
+    sunsetAt: 0.68, // part of the cycle the sun takes to cross the sky
+    sunriseAz: 60, sunsetAz: 300, maxElevation: 62, minElevation: 14, // degrees
+    stars: 500,
+    lamp: { color: '#FFC872', glow: 0.3, pool: 5.5, poolOpacity: 0.42, poolY: 0.3 },
+    traffic: { max: 30, range: 170, beamWidth: 3, beamLength: 9, beamOpacity: 0.2 },
+    // t: part of the cycle; sun/hemi: light intensity; night: 0 day .. 1 night (stars, lamps, headlights)
+    keys: [
+      { t: 0.0, sun: 1.5, hemi: 1.25, sunColor: '#FFD7A8', hemiSky: '#DCEBF7', top: '#8FC0E6', horizon: '#F3E3CF', night: 0.1 },
+      { t: 0.07, sun: 2.2, hemi: 1.6, sunColor: '#FFE2B8', hemiSky: '#DCEBF7', top: '#9ECBEB', horizon: '#E6F2FA', night: 0 },
+      { t: 0.55, sun: 2.2, hemi: 1.6, sunColor: '#FFE2B8', hemiSky: '#DCEBF7', top: '#9ECBEB', horizon: '#E6F2FA', night: 0 },
+      { t: 0.63, sun: 1.4, hemi: 1.15, sunColor: '#FF9A55', hemiSky: '#F0C9A8', top: '#6F8FC4', horizon: '#F6A86A', night: 0.1 },
+      { t: 0.69, sun: 0.45, hemi: 0.65, sunColor: '#C26A5A', hemiSky: '#8A86A8', top: '#2C3D6B', horizon: '#7A5C78', night: 0.6 },
+      { t: 0.74, sun: 0.3, hemi: 0.42, sunColor: '#8FA6D8', hemiSky: '#5D6F9A', top: '#0B1430', horizon: '#1E2A48', night: 1 },
+      { t: 0.93, sun: 0.3, hemi: 0.42, sunColor: '#8FA6D8', hemiSky: '#5D6F9A', top: '#0B1430', horizon: '#1E2A48', night: 1 },
+      { t: 0.97, sun: 0.7, hemi: 0.75, sunColor: '#E8A47A', hemiSky: '#9FA8C8', top: '#3D5A8C', horizon: '#D89A7A', night: 0.5 },
+      { t: 1.0, sun: 1.5, hemi: 1.25, sunColor: '#FFD7A8', hemiSky: '#DCEBF7', top: '#8FC0E6', horizon: '#F3E3CF', night: 0.1 },
+    ],
   },
 
   fog: { density: 0.00095 },

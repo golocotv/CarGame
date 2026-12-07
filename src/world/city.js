@@ -39,7 +39,7 @@ export async function loadCity() {
   const world = buildCollision(city, props.colliders, recovas ? recovas.piers : [], toBasilica);
   paintShop.addColliders(world);
   const spots = { paintShop, basilica: lm.basilica ? basilicaSpots(lm.basilica) : null };
-  return { group, city, world, spots };
+  return { group, city, world, spots, lamps: props.colliders.lamps };
 }
 
 function buildCollision(city, propColliders, piers, monumentAngle) {
