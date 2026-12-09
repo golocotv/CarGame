@@ -36,6 +36,7 @@ src/
     paintshop.js      drive-through paint shop (stop inside, pick a color)
     firestation.js    fire station, fire truck water cannon, fires around town
     trencito.js       tourist road train round the plaza (timetable from the clock)
+    ramps.js          stunt ramps (Car.stunt does the flying); smoke.js tire smoke and dust
     daynight.js       day/night cycle (sky, lights, stars, streetlights, headlights)
     roads.js          streets, sidewalks, curbs, plaza paving
   player/             character, walking, jumping, animation, emotes.js (wave, dance, clap, high five)

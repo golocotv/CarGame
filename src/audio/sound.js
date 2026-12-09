@@ -51,6 +51,8 @@ export const Sound = {
   door() { noise(0.08, 250, 0.7, 0.45); sweep(160, 90, 0.08, 'square', 0.06); },
   bonk(x, z) { sweep(180, 60, 0.25, 'triangle', 0.5 * at(x, z, 40)); noise(0.12, 500, 0.6, 0.4 * at(x, z, 40)); },
   spray(time) { noise(time, 4000, 0.5, 0.18, 0.3); },
+  skid() { noise(0.09, 2600, 3, 0.1); },
+  thud() { sweep(140, 50, 0.22, 'sine', 0.45); noise(0.12, 300, 0.8, 0.35); },
   pop() { sweep(600, 1200, 0.06, 'sine', 0.15); },
   chat() { chord([880, 1320], 0.05, 0.12, 'sine', 0.12); },
   whistle() { sweep(1400, 2200, 0.12, 'sine', 0.2); setTimeout(() => sweep(1400, 2400, 0.2, 'sine', 0.2), 160); },

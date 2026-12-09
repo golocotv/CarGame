@@ -98,6 +98,7 @@ export class CarModel {
     );
     shadow.position.y = 0.01;
     this.group.add(shadow);
+    this.shadow = shadow;
 
     this.spin = 0;
   }

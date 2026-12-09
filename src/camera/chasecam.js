@@ -45,7 +45,7 @@ export class ChaseCam {
     this.yaw += d * (1 - Math.exp(-C.followRate * dt));
 
     const yaw = this.yaw + this.offsetYaw, pitch = base + this.offsetPitch;
-    const pivot = { x: car.pos.x, y: car.y + C.pivotHeight, z: car.pos.z };
+    const pivot = { x: car.pos.x, y: car.y + (car.lift || 0) * 0.85 + C.pivotHeight, z: car.pos.z };
     const cp = Math.cos(pitch);
     const dir = { x: Math.sin(yaw) * cp, y: Math.sin(pitch), z: Math.cos(yaw) * cp };
     const far = { x: pivot.x + dir.x * C.distance, y: pivot.y + dir.y * C.distance, z: pivot.z + dir.z * C.distance };
@@ -58,6 +58,11 @@ export class ChaseCam {
     p.set(pivot.x + dir.x * this.dist, pivot.y + dir.y * this.dist, pivot.z + dir.z * this.dist);
     const ground = this.world.groundAt(p.x, p.z, 0) + 0.3;
     if (p.y < ground) p.y = ground;
+    // shake (landing a jump)
+    if (this.shake > 0.005) {
+      p.x += (Math.random() - 0.5) * this.shake; p.y += (Math.random() - 0.5) * this.shake; p.z += (Math.random() - 0.5) * this.shake;
+      this.shake *= Math.exp(-7 * dt);
+    }
 
     // look slightly ahead of the car (only when the view is roughly behind it)
     const ahead = C.lookAhead * Math.max(0, Math.cos(this.offsetYaw));

@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '23.0',
+  version: '24.0',
 
   dataUrl: 'data/city.json',
 
@@ -253,6 +253,21 @@ export const CONFIG = {
     color: '#FF8A3D', emissive: '#5A2400',
   },
 
+  // Stunt ramps in parking lots, parks and the plaza: drive up fast, fly, steer to spin, land
+  ramps: {
+    count: 5,
+    length: 7, width: 4.2, height: 1.7, // m
+    runUp: 26, landing: 36, // m of clear ground before / after a ramp
+    gravity: 15, // m/s² (a bit floaty: more airtime)
+    launch: 1.0, pop: 1.6, // up speed: along-speed × slope × launch + pop
+    minSpeed: 6, // m/s to fly off the lip
+    spinRate: 3.4, // rad/s of spin while steering in the air
+    minAir: 0.5, // s in the air to count as a jump
+    coinsPerSecond: 3, spinCoins: 3,
+    shake: 0.35, // camera shake on landing (m)
+    smoke: { puffs: 60, color: '#D9D4CB', skidSlip: 3.2 }, // tire smoke when sliding faster than skidSlip m/s
+  },
+
   // Goal board (🎯 Objetivos): `slots` goals at a time; on = the game event that counts; never-done goals come first
   goals: {
     slots: 3,
@@ -269,6 +284,8 @@ export const CONFIG = {
       { id: 'race', on: 'race', count: 1, reward: 8, icon: '🏁', text: 'Terminá la vuelta a la plaza', short: 'Carrera', tip: 'Pasá por el arco a cuadros (🏁 en el mapa)' },
       { id: 'sticker', on: 'sticker', count: 2, reward: 8, icon: '📒', text: 'Encontrá 2 figuritas', short: 'Figuritas', tip: '☰ Menú → Álbum tiene pistas' },
       { id: 'fire', on: 'fire', count: 1, reward: 12, icon: '🔥', text: 'Apagá un incendio', short: 'Incendio', tip: 'Subí a la autobomba en el cuartel (🚒 en el mapa)' },
+      { id: 'stunt', on: 'stunt', count: 1, reward: 6, icon: '🚀', text: 'Saltá con una rampa', short: 'Rampa', tip: 'Rampas en estacionamientos y parques (🔶 en el mapa)' },
+      { id: 'spin', on: 'spin', count: 1, reward: 10, icon: '🌀', text: 'Dá una vuelta en el aire', short: 'Vuelta', tip: 'En el aire, girá el volante hasta dar la vuelta' },
       { id: 'buy', on: 'buy', count: 1, reward: 4, icon: '🎩', text: 'Comprá algo en la tienda', short: 'Tienda', tip: 'Entrá caminando al taller de pintura' },
       { id: 'coins2', on: 'coin', count: 25, reward: 12, icon: '💰', text: 'Juntá 25 monedas', short: 'Monedas', tip: 'Manejando por las calles también se juntan' },
       { id: 'five2', on: 'five', count: 8, reward: 12, icon: '🙌', text: 'Chocá los cinco con 8 personas', short: 'Chocar', tip: 'Cada persona del pueblo vale una vez' },

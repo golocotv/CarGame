@@ -32,6 +32,8 @@ import { CoinRush } from './races/rush.js';
 import { DayNight } from './world/daynight.js';
 import { WaterSpray, Fires, nozzle } from './world/firestation.js';
 import { Trencito } from './world/trencito.js';
+import { Ramps } from './world/ramps.js';
+import { Smoke } from './world/smoke.js';
 import { Dogs } from './npc/dogs.js';
 import { Mancha } from './races/mancha.js';
 import { Stickers, stickerPlaces } from './rewards/stickers.js';
@@ -148,6 +150,7 @@ function enterVehicle(target) {
     // take it: the driver jumps out and runs off; the vehicle becomes yours
     const t = npcs.take(target.npc, player.pos.x, player.pos.z);
     const v = new Car(world_, cityData, { kind: t.kind, paint: t.paint, at: t });
+    v.ramps = ramps;
     scene.add(v.object);
     fleet.push(v);
     target = { car: v };
@@ -541,7 +544,35 @@ let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
 let dayNight = null;
-let dogs = null, mancha = null, stickers = null;
+let dogs = null, mancha = null, stickers = null, ramps = null, skidT = 0;
+const smoke = new Smoke();
+scene.add(smoke.mesh);
+
+// jumps, landings and tire smoke for the vehicle you drive
+function updateStunts(dt) {
+  smoke.update(dt);
+  if (state !== 'driving' || !vehicle) return;
+  const R = CONFIG.ramps, v = vehicle, f = v.fwd(), l = v.left();
+  const rear = (s) => ({ x: v.pos.x - f.x * v.C.size.length * 0.38 + l.x * s * v.C.size.width * 0.4, z: v.pos.z - f.z * v.C.size.length * 0.38 + l.z * s * v.C.size.width * 0.4 });
+  if (v.slip > R.smoke.skidSlip && Math.abs(v.speed) > 3 && !(v.air > 0)) {
+    skidT -= dt;
+    if (skidT <= 0) {
+      skidT = 0.05;
+      for (const s of v.twoWheel ? [0] : [-1, 1]) { const p = rear(s); smoke.emit(p.x, v.y + 0.3, p.z, 1, 0.8, 0.3); }
+      if (Math.random() < 0.35) Sound.skid();
+    }
+  }
+  const L = v.landed;
+  if (!L) return;
+  smoke.emit(v.pos.x, v.y + 0.3, v.pos.z, 8, 1.2, v.C.size.length * 0.6);
+  Sound.thud();
+  chasecam.shake = Math.min(1, R.shake * (0.6 + L.t));
+  if (L.t < R.minAir) return;
+  const coins = Math.round(L.t * R.coinsPerSecond) + L.spins * R.spinCoins;
+  award(coins, `¡Salto de ${L.t.toFixed(1)} s${L.spins ? ` con ${L.spins} vuelta${L.spins > 1 ? 's' : ''}` : ''}!`);
+  goal('stunt');
+  if (L.spins) goal('spin');
+}
 const albumEl = document.getElementById('album');
 albumEl.querySelector('.a-close').addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.remove('album-open'); });
 
@@ -693,6 +724,7 @@ function firePins() {
   if (spots?.fireStation) { const d = spots.fireStation.door; out.push({ x: d.x, z: d.z, icon: '🚒', edge: !!fires?.fire }); }
   if (fires?.fire) out.push({ x: fires.fire.x, z: fires.fire.z, icon: '🔥', edge: true });
   if (train) { const p = train.cars[0].position; out.push({ x: p.x, z: p.z, icon: '🚂', edge: false }); }
+  if (ramps) for (const r of ramps.list) out.push({ x: r.x, z: r.z, icon: '🔶', edge: false });
   return out;
 }
 function updateMiniMap(dt) {
@@ -846,6 +878,10 @@ async function boot() {
     }
     const lap = races.list.find((r) => r.id === 'plaza');
     if (lap && spots?.basilica) { train = new Trencito([lap.start, ...lap.cps], spots.basilica.door, world); scene.add(train.group); }
+    ramps = new Ramps(city, world);
+    scene.add(ramps.group);
+    for (const v of fleet) v.ramps = ramps;
+    car.ramps = ramps;
     stickers = new Stickers(world, stickerPlaces(city, world, spots, train), wallet);
     scene.add(stickers.group);
     scene.add(car.object);
@@ -947,7 +983,7 @@ function sendState(dt) {
   net.sendState([
     state === 'driving' ? 1 : state === 'riding' ? 2 : 0,
     ...me.map(r),
-    r(c.pos.x), r(c.y), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
+    r(c.pos.x), r(c.y + c.lift), r(c.pos.z), r(c.heading), r(c.pitch), r(c.roll), r(c.steer), r(c.speed),
     r(p.tilt), r(p.lift), // tumbling after being hit by a car
     VEHICLE_KINDS.indexOf(c.kind), paintIndex(c.paint), // what that vehicle is
     p.emote && state === 'onFoot' ? CONFIG.emotes.list.indexOf(p.emote.name) + 1 : 0, p.emote ? r(p.emote.t) : 0,
@@ -1063,6 +1099,7 @@ renderer.setAnimationLoop(() => {
   updateFireTruck(dt, frameInp);
   updateDogsAndTag(dt, frameInp);
   updateStickers(dt, frameInp);
+  updateStunts(dt);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);

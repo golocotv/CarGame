@@ -30,7 +30,8 @@ export class Car {
       this.object = new THREE.Group();
       this.body = vehicleModel(kind, paint); // leans (two-wheelers), pitches and rolls
       this.object.add(this.body);
-      this.object.add(shadowMesh(this.C));
+      this.shadow = shadowMesh(this.C);
+      this.object.add(this.shadow);
     }
     this.lights = new Headlights(this.C.size, this.twoWheel);
     (this.body || this.model.body).add(this.lights.group);
@@ -40,6 +41,7 @@ export class Car {
     this.steer = 0;
     this.speed = 0; // signed, along heading
     this.y = 0; this.pitch = 0; this.roll = 0; this.lean = 0;
+    this.air = 0; this.vy = 0; this.airT = 0; this.spun = 0; this.airPitch = 0; this.rampY = 0; this.rampPitch = 0; this.slip = 0;
     this.time = 0;
     if (at) {
       this.pos.x = at.x; this.pos.z = at.z; this.heading = at.heading;
@@ -132,6 +134,7 @@ export class Car {
   }
 
   reset() {
+    this.air = 0; this.vy = 0; this.rampY = 0;
     this.placeAtStreet(this.pos.x, this.pos.z, false) || this.placeAtStreet(this.pos.x, this.pos.z, true);
   }
 
@@ -145,6 +148,15 @@ export class Car {
     const f0 = this.fwd(), l0 = this.left();
     let s = this.vel.x * f0.x + this.vel.z * f0.z;
     const lat = this.vel.x * l0.x + this.vel.z * l0.z;
+    this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading };
+    if (this.air > 0 || this.vy > 0) { // flying off a ramp: no grip, no gas; steering spins you (see stunt)
+      this.slip = 0;
+      this.moveWithCollision(dt);
+      this.speed = this.vel.x * f0.x + this.vel.z * f0.z;
+      this.stunt(dt, ctl);
+      this.sync(dt);
+      return;
+    }
 
     // longitudinal
     const towardZero = (v, amount) => (Math.abs(v) <= amount ? 0 : v - Math.sign(v) * amount);
@@ -164,7 +176,6 @@ export class Car {
     this.steer += THREE.MathUtils.clamp(target - this.steer, -rate * dt, rate * dt);
 
     // yaw, then re-split velocity in the new frame and damp the sideways part (grip)
-    this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading };
     const vx = f0.x * s + l0.x * lat, vz = f0.z * s + l0.z * lat;
     this.heading += (s * Math.tan(this.steer) / C.wheelbase) * (hand ? C.handbrakeYawBoost : 1) * dt;
     const f1 = this.fwd(), l1 = this.left();
@@ -172,11 +183,58 @@ export class Car {
     const lat1 = (vx * l1.x + vz * l1.z) * Math.exp(-(hand ? C.handbrakeGrip : C.grip) * dt);
     this.vel.x = f1.x * s1 + l1.x * lat1;
     this.vel.z = f1.z * s1 + l1.z * lat1;
+    this.slip = Math.abs(lat1); // sliding sideways (tire smoke)
 
     this.moveWithCollision(dt);
     this.speed = this.vel.x * f1.x + this.vel.z * f1.z;
+    this.stunt(dt, ctl);
     this.sync(dt);
   }
+
+  // ramps (world/ramps.js): up the slope, off the lip into the air, steer to spin, land.
+  // this.landed is set on the frame you touch down: {t: airtime (s), spins: whole turns}
+  stunt(dt, ctl) {
+    const R = CONFIG.ramps;
+    this.landed = null;
+    if (this.air > 0 || this.vy > 0) {
+      this.vy -= R.gravity * dt;
+      this.air += this.vy * dt;
+      this.airT += dt;
+      const spin = -(ctl?.steer ?? 0) * R.spinRate * dt;
+      this.heading += spin;
+      this.spun += spin;
+      this.airPitch += (-0.2 - this.airPitch) * Math.min(1, dt * 1.6);
+      if (this.air <= 0) {
+        this.air = 0; this.vy = 0;
+        this.landed = { t: this.airT, spins: Math.floor(Math.abs(this.spun) / (Math.PI * 2) + 0.2) };
+        // land facing the way you're moving (so a half-spin doesn't send you backwards)
+        const v = Math.hypot(this.vel.x, this.vel.z), f = this.fwd();
+        if (v > 1 && (this.vel.x * f.x + this.vel.z * f.z) < 0) { this.vel.x *= -0.3; this.vel.z *= -0.3; }
+      }
+      this.rampY = 0;
+      return;
+    }
+    const at = this.ramps?.at(this.pos.x, this.pos.z);
+    if (at) {
+      const along = Math.sin(at.ramp.h) * this.vel.x + Math.cos(at.ramp.h) * this.vel.z;
+      this.rampY = at.height;
+      this.rampPitch = Math.atan2(R.height, R.length) * Math.cos(this.heading - at.ramp.h);
+      this.lastRamp = { u: at.u, along };
+    } else {
+      const L = this.lastRamp;
+      if (L && L.u > 0.8 && L.along > R.minSpeed) { // off the lip: fly
+        this.air = R.height;
+        this.vy = L.along * (R.height / R.length) * R.launch + R.pop;
+        this.airT = 0; this.spun = 0;
+        this.airPitch = this.rampPitch || 0;
+      }
+      this.rampY = 0; this.rampPitch = 0;
+      this.lastRamp = null;
+    }
+  }
+
+  // how high the body is above the ground (ramp surface + flight)
+  get lift() { return (this.rampY || 0) + (this.air || 0); }
 
   moveWithCollision(dt) {
     const C = this.C;
@@ -245,7 +303,8 @@ export class Car {
     const yl = g(this.pos.x + l.x * ht, this.pos.z + l.z * ht), yrt = g(this.pos.x - l.x * ht, this.pos.z - l.z * ht);
     const k = dt > 0 ? 1 - Math.exp(-C.suspensionRate * dt) : 1;
     this.y += ((yf + yr) / 2 - this.y) * k;
-    this.pitch += (Math.atan2(yf - yr, C.wheelbase) - this.pitch) * k;
+    const extra = this.air > 0 ? this.airPitch : this.rampPitch || 0; // ramp slope / nose in the air
+    this.pitch += (Math.atan2(yf - yr, C.wheelbase) + extra - this.pitch) * (this.air > 0 ? 1 : k);
     this.roll += ((this.twoWheel ? 0 : Math.atan2(yl - yrt, ht * 2)) - this.roll) * k;
     if (this.twoWheel && dt > 0) { // lean into turns: tan(lean) = v * yawRate / g
       const yawRate = (this.speed * Math.tan(this.steer)) / C.wheelbase;
@@ -254,7 +313,9 @@ export class Car {
       this.lean += (target - this.lean) * (1 - Math.exp(-6 * dt));
     }
     this.lights.update(dt);
-    this.object.position.set(this.pos.x, this.y, this.pos.z);
+    this.object.position.set(this.pos.x, this.y + this.lift, this.pos.z);
+    const sh = this.shadow || this.model?.shadow;
+    if (sh) { sh.position.y = 0.01 - this.lift; sh.visible = this.lift < 8; } // the shadow stays on the ground
     this.object.rotation.y = this.heading;
     if (this.model) this.model.pose(dt, this.steer, this.speed, this.pitch, this.roll, 0);
     else {
