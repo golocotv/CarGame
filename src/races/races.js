@@ -130,17 +130,6 @@ function buildRaces(city, world) {
     const s = { x: (corners[3].x + corners[0].x) / 2, z: (corners[3].z + corners[0].z) / 2 };
     out.push({ id: 'plaza', name: 'Vuelta a la plaza', start: free(s.x, s.z) ? s : corners[3], cps: corners });
   }
-  // 2. a big loop through the streets: road intersections at ~250 m, going around the center
-  const N = city.roads?.nodes || [];
-  if (N.length) {
-    const R = CONFIG.races.bigRadius, cps = [];
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2, tx = Math.cos(a) * R, tz = Math.sin(a) * R;
-      const [x, z] = N.reduce((b, n) => (Math.hypot(n[0] - tx, n[1] - tz) < Math.hypot(b[0] - tx, b[1] - tz) ? n : b));
-      if (!cps.some((q) => Math.hypot(q.x - x, q.z - z) < 60)) cps.push({ x, z });
-    }
-    if (cps.length >= 4) out.push({ id: 'grande', name: 'Gran vuelta', start: cps[0], cps: cps.slice(1) });
-  }
   return out;
 }
 

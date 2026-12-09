@@ -130,11 +130,12 @@ export class Fires {
     this.time = 0;
   }
 
-  // me: where the player is; returns an event: 'start' | 'out' | null
-  update(dt, me) {
+  // me: where the player is; allowed: fires may break out now; returns an event: 'start' | 'gone' | null
+  update(dt, me, allowed = true) {
     const F = CONFIG.fireStation.fire;
     this.time += dt;
     if (!this.fire) {
+      if (!allowed) return null;
       this.timer -= dt;
       if (this.timer <= 0) { this.timer = F.every[0] + Math.random() * (F.every[1] - F.every[0]); if (this.start(me)) return 'start'; }
       return null;

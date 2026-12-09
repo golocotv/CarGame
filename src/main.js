@@ -86,11 +86,24 @@ function setState(next) {
 }
 setState(state);
 
+// messages take turns: a new one waits until the current one has been on screen long enough
+const toastQueue = [];
 function toast(text) {
+  if (toastEl.textContent === text && toastEl.classList.contains('show')) return; // same message again
+  if (toastQueue.includes(text)) return;
+  if (toast.busy) {
+    toastQueue.push(text);
+    if (toastQueue.length > CONFIG.ui.toastQueue) toastQueue.shift(); // too many: drop the oldest waiting
+    return;
+  }
+  toast.busy = true;
   toastEl.textContent = text;
   toastEl.classList.add('show');
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => toastEl.classList.remove('show'), CONFIG.ui.toastMs);
+  setTimeout(() => {
+    toast.busy = false;
+    if (toastQueue.length) toast(toastQueue.shift());
+    else toastEl.classList.remove('show');
+  }, CONFIG.ui.toastMs);
 }
 
 // short fade to black; `swap` runs while the screen is dark
@@ -221,10 +234,33 @@ function fleetCircles(but) {
 // ---------------------------------------------------------------- emotes and high fives
 const burst = new Burst();
 scene.add(burst.mesh);
-document.querySelectorAll('#emotes button').forEach((b, i) => {
-  b.textContent = CONFIG.emotes.icons[i];
+document.querySelectorAll('#menu .m-emote').forEach((b, i) => {
+  b.innerHTML = `<b>${CONFIG.emotes.icons[i]}</b>${CONFIG.emotes.short[i]}`; // (from config)
   b.title = b.ariaLabel = CONFIG.emotes.labels[i];
 });
+
+// the menu (☰ / Q): closes by itself after you pick something in it
+function updateMenu(inp) {
+  if (!inp) return;
+  if (inp.menu) {
+    const open = !document.body.classList.contains('menu-open');
+    document.body.classList.toggle('menu-open', open);
+    if (open) { document.exitPointerLock?.(); toggleChat(false); document.body.classList.remove('album-open'); }
+    return;
+  }
+  if (inp.emote >= 0 || inp.chat || inp.whistle || inp.tag || inp.album || inp.goals) document.body.classList.remove('menu-open');
+}
+
+// a friend on foot right next to you: the action button offers a high five
+function friendForFive() {
+  if (!remotes || player.knocked) return null;
+  for (const r of remotes.list.values()) {
+    if (!r.ready || r.driving || r.passenger || !r.character.group.visible) continue;
+    const g = r.character.group.position;
+    if (Math.hypot(g.x - player.pos.x, g.z - player.pos.z) < CONFIG.emotes.fiveReach) return r;
+  }
+  return null;
+}
 
 function doEmote(name) {
   const E = CONFIG.emotes;
@@ -440,7 +476,7 @@ function exitTower() {
 // browsers only start audio after a tap, click or key
 for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, () => Sound.unlock(), { capture: true, passive: true });
 const muteEl = document.getElementById('mute');
-const showMute = () => { muteEl.textContent = Sound.muted ? '🔇' : '🔊'; };
+const showMute = () => { muteEl.innerHTML = Sound.muted ? '<b>🔇</b>Sin sonido' : '<b>🔊</b>Sonido'; };
 muteEl.addEventListener('click', (e) => { e.stopPropagation(); Sound.setMuted(!Sound.muted); showMute(); });
 showMute();
 let stepCount = 0, wasJumping = false, clapCount = 0, bellT = 30, birdT = 4;
@@ -593,8 +629,10 @@ function updateFireTruck(dt, inp) {
   friendWater.update(dt);
   // fires around town
   if (fires && player) {
-    const ev = fires.update(dt, mePos());
-    if (ev === 'start') { toast('🔥 ¡Incendio! Buscá la autobomba en el cuartel de bomberos'); Sound.bells(fires.fire.x, fires.fire.z, 1); }
+    const st = spots.fireStation.door, me = mePos();
+    const allowed = vehicle?.kind === 'firetruck' || Math.hypot(me.x - st.x, me.z - st.z) < S.fire.nearStation;
+    const ev = fires.update(dt, me, allowed);
+    if (ev === 'start') { toast(vehicle?.kind === 'firetruck' ? '🔥 ¡Incendio! Seguí el 🔥 en el mapa' : '🔥 ¡Incendio! Subí a la autobomba'); Sound.bells(fires.fire.x, fires.fire.z, 1); }
     if (ev === 'gone') toast('El incendio se apagó solo');
   }
   // the station's truck goes back home when it's been left somewhere for a while (and nobody's looking)
@@ -926,11 +964,13 @@ renderer.setAnimationLoop(() => {
     for (const v of fleet) v.update(dt, null);
     const target = player.knocked ? null : enterTarget();
     const door = !target && !player.knocked && nearTowerDoor();
-    document.body.classList.toggle('near-car', !!target || door);
-    enterEl.textContent = door ? 'Subir a la torre' : target?.train ? 'Subir al trencito' : 'Subir';
+    const pal = !target && !door ? friendForFive() : null; // one action button: whatever fits where you stand
+    document.body.classList.toggle('near-car', !!target || door || !!pal);
+    enterEl.textContent = door ? 'Subir a la torre' : target?.train ? 'Subir al trencito' : pal ? `✋ Chocar con ${pal.name}` : 'Subir';
     if (inp.interact && !switching) {
       if (target) enterVehicle(target);
       else if (door) enterTower();
+      else if (pal) doEmote('five');
     }
     collectCoins([{ x: player.pos.x, z: player.pos.z, r: CONFIG.coins.reach }]);
     shop.showHats(!!spots?.paintShop?.inside(player.pos.x, player.pos.z) && !player.knocked, wallet.hat);
@@ -984,6 +1024,7 @@ renderer.setAnimationLoop(() => {
     towercam.update(dt, inp);
     if (inp.interact && !switching) exitTower();
   }
+  updateMenu(frameInp);
   if (player) updateChat(dt, frameInp);
   if (missions && player && (state === 'onFoot' || state === 'driving') && !switching) {
     missionPins = missions.update(dt, { state, player, vehicle, ok: frameInp?.ok, racing: !!races?.active });

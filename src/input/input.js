@@ -43,6 +43,8 @@ export class Input {
       whistle: kb.took('KeyG') || taps.has('whistle'), // call a dog
       tag: kb.took('KeyM') || taps.has('tag'), // join / leave the mancha (in a room)
       album: kb.took('KeyB') || taps.has('album'), // stickers album
+      menu: kb.took('KeyQ') || taps.has('menu'), // open/close the menu
+      goals: kb.took('KeyO') || taps.has('goals'), // goal board
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };

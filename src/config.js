@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '21.0',
+  version: '22.0',
 
   dataUrl: 'data/city.json',
 
@@ -91,10 +91,11 @@ export const CONFIG = {
       { t: 0.07, sun: 2.2, hemi: 1.6, sunColor: '#FFE2B8', hemiSky: '#DCEBF7', top: '#9ECBEB', horizon: '#E6F2FA', night: 0 },
       { t: 0.55, sun: 2.2, hemi: 1.6, sunColor: '#FFE2B8', hemiSky: '#DCEBF7', top: '#9ECBEB', horizon: '#E6F2FA', night: 0 },
       { t: 0.63, sun: 1.4, hemi: 1.15, sunColor: '#FF9A55', hemiSky: '#F0C9A8', top: '#6F8FC4', horizon: '#F6A86A', night: 0.1 },
-      { t: 0.69, sun: 0.45, hemi: 0.65, sunColor: '#C26A5A', hemiSky: '#8A86A8', top: '#2C3D6B', horizon: '#7A5C78', night: 0.6 },
-      { t: 0.74, sun: 0.3, hemi: 0.42, sunColor: '#8FA6D8', hemiSky: '#5D6F9A', top: '#0B1430', horizon: '#1E2A48', night: 1 },
-      { t: 0.93, sun: 0.3, hemi: 0.42, sunColor: '#8FA6D8', hemiSky: '#5D6F9A', top: '#0B1430', horizon: '#1E2A48', night: 1 },
-      { t: 0.97, sun: 0.7, hemi: 0.75, sunColor: '#E8A47A', hemiSky: '#9FA8C8', top: '#3D5A8C', horizon: '#D89A7A', night: 0.5 },
+      { t: 0.71, sun: 0.55, hemi: 0.8, sunColor: '#C26A5A', hemiSky: '#8A86A8', top: '#2C3D6B', horizon: '#7A5C78', night: 0.6 },
+      // a short, bright night (moonlight): easy to keep playing
+      { t: 0.76, sun: 0.5, hemi: 0.72, sunColor: '#9FB4E0', hemiSky: '#6F82AE', top: '#16244E', horizon: '#2E4170', night: 1 },
+      { t: 0.86, sun: 0.5, hemi: 0.72, sunColor: '#9FB4E0', hemiSky: '#6F82AE', top: '#16244E', horizon: '#2E4170', night: 1 },
+      { t: 0.92, sun: 0.8, hemi: 0.85, sunColor: '#E8A47A', hemiSky: '#9FA8C8', top: '#3D5A8C', horizon: '#D89A7A', night: 0.5 },
       { t: 1.0, sun: 1.5, hemi: 1.25, sunColor: '#FFD7A8', hemiSky: '#DCEBF7', top: '#8FC0E6', horizon: '#F3E3CF', night: 0.1 },
     ],
   },
@@ -236,7 +237,6 @@ export const CONFIG = {
     gateWidth: 11, gateHeight: 5.5,
     gateReach: 6, // m from the gate's center to start/finish
     reach: 10, // m from a checkpoint
-    bigRadius: 260, // m: the "Gran vuelta" goes around the center at about this distance
     maxTime: 300, // s before a race is called off
     restartDelay: 6, // s after a race before a gate starts another one
     firstReward: 15, recordReward: 5,
@@ -321,6 +321,7 @@ export const CONFIG = {
     list: ['wave', 'dance', 'clap', 'five'],
     icons: ['👋', '💃', '👏', '✋'],
     labels: ['Saludar', 'Bailar', 'Aplaudir', 'Chocar los cinco'],
+    short: ['Saludar', 'Bailar', 'Aplaudir', 'Chocar'], // menu buttons
     duration: { wave: 2.4, dance: 7, clap: 2.6, five: 3.5 },
     danceMove: 1.75, // s per dance move: disco, chicken, spin, jumping jacks // s (moving cancels any of them)
     fiveReach: 2.6, // m: who's close enough for a high five
@@ -426,7 +427,8 @@ export const CONFIG = {
     returnAfter: 90, // s the truck is left away from the station before it goes back
     colors: { brick: '#A8382B', trim: '#EFE9DC', door: '#7A1F18', roof: '#5E5A55', light: '#FF3B30' },
     water: { drops: 160, speed: 19, up: 5.5, life: 1.3, rate: 120, size: 0.22, color: '#9FD3FF', reach: 24, coneDeg: 22 },
-    fire: { every: [70, 160], radius: [60, 260], putOut: 4.5, reward: 25, flames: 14, smoke: 10 },
+    // fires only break out when you're near the station or driving the fire truck (no surprise interruptions)
+    fire: { every: [45, 110], radius: [60, 260], putOut: 4.5, reward: 25, flames: 14, smoke: 10, nearStation: 120 },
   },
 
   // Trencito turístico: a little road train round the plaza, stopping by the Basílica (timetable from the clock)
@@ -803,7 +805,7 @@ export const CONFIG = {
     timeoutS: 15, // s without hearing from a player (or the host) before they're dropped
   },
 
-  ui: { fadeMs: 300, toastMs: 1600 },
+  ui: { fadeMs: 300, toastMs: 1900, toastQueue: 3 }, // messages wait their turn (at most toastQueue waiting)
 
   collision: {
     cellSize: 16,

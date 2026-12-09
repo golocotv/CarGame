@@ -60,12 +60,32 @@
     body.onFoot.touch #foot-buttons, .coarse body.onFoot #foot-buttons { display: block; }
     #foot-buttons .btn { position: fixed; }
     #btn-jump { right: 24px; bottom: 28px; min-width: 100px; min-height: 100px; border-radius: 50px; }
-    #emotes { display: none; position: fixed; right: 16px; top: 16px; gap: 8px; z-index: 2; }
-    body.onFoot #emotes { display: flex; }
-    #emotes button {
-      width: 50px; height: 50px; border-radius: 25px; border: 2px solid rgba(255, 255, 255, 0.75);
-      background: rgba(30, 40, 50, 0.4); font-size: 24px; padding: 0; touch-action: none; -webkit-tap-highlight-color: transparent;
+    /* one menu button top-right; everything that isn't the main action lives in its panel */
+    #menu-btn {
+      display: none; position: fixed; right: 16px; top: 14px; z-index: 5; height: 46px; padding: 0 14px; border-radius: 23px;
+      border: 2px solid rgba(255, 255, 255, 0.8); background: rgba(30, 40, 50, 0.5); color: #fff; font: 700 16px system-ui, sans-serif;
+      touch-action: none; -webkit-tap-highlight-color: transparent;
     }
+    body.onFoot #menu-btn, body.driving #menu-btn, body.riding #menu-btn { display: block; }
+    body.driving #menu-btn { right: 196px; }
+    body.riding #menu-btn { right: 120px; }
+    body.menu-open #menu-btn { background: rgba(30, 40, 50, 0.85); }
+    #menu {
+      display: none; position: fixed; right: 16px; top: 68px; z-index: 5; grid-template-columns: repeat(4, 74px); gap: 8px;
+      background: rgba(20, 28, 36, 0.78); padding: 10px; border-radius: 16px; max-height: calc(100vh - 84px); overflow-y: auto;
+    }
+    body.menu-open #menu { display: grid; }
+    #menu button {
+      height: 64px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.1);
+      color: #fff; font: 600 11px system-ui, sans-serif; padding: 2px; touch-action: none; -webkit-tap-highlight-color: transparent;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    }
+    #goals-btn { display: none !important; } /* (the goal board comes next) */
+    #menu button b { font-size: 24px; font-weight: 400; line-height: 1; }
+    #menu .foot-only, #menu .multi-only { display: none; }
+    body.onFoot #menu .foot-only { display: flex; }
+    body.multi.onFoot #menu .multi-only { display: flex; }
+    body.tag-playing #menu #tag-btn { background: rgba(255, 59, 48, 0.6); }
     #btn-run { right: 140px; bottom: 28px; min-width: 90px; min-height: 90px; border-radius: 45px; }
     body.onFoot.near-car #enter { display: block; }
     #drive-buttons { display: none; }
@@ -187,26 +207,14 @@
       position: fixed; left: 12px; top: 50px; z-index: 3; pointer-events: none; border-radius: 50%;
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8), 0 2px 8px rgba(0, 0, 0, 0.3);
     }
-    /* small round tool buttons in a row under the mini-map (hidden ones take no room) */
-    #tools { position: fixed; left: 12px; top: 198px; z-index: 3; display: flex; gap: 6px; }
-    body.fly #tools { display: none; }
-    body.debug #tools { top: 228px; }
-    #tools button {
-      width: 40px; height: 40px; border-radius: 20px; flex: none;
-      border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(20, 28, 36, 0.45); font-size: 18px; padding: 0;
-    }
-    #chat-btn, #dog-btn, #tag-btn { display: none; }
-    body.onFoot #chat-btn, body.driving #chat-btn, body.riding #chat-btn { display: block; }
-    body.onFoot #dog-btn { display: block; }
-    body.multi.onFoot #tag-btn { display: block; }
-    body.tag-playing #tag-btn { background: rgba(255, 59, 48, 0.75); }
     #tagbar {
-      display: none; position: fixed; right: 16px; top: 104px; z-index: 3; color: #FFD6D3; pointer-events: none;
+      display: none; position: fixed; right: 16px; top: 68px; z-index: 3; color: #FFD6D3; pointer-events: none;
       background: rgba(80, 10, 10, 0.62); border-radius: 10px; font: 600 13px system-ui, sans-serif; padding: 4px 10px; max-width: 46vw;
     }
     body.tag-on #tagbar { display: block; }
+    body.tag-on #rush, body.menu-open #rush, body.menu-open #tagbar { display: none !important; }
     #chat {
-      display: none; position: fixed; left: 12px; top: 246px; z-index: 4; max-width: 300px; flex-wrap: wrap; gap: 6px;
+      display: none; position: fixed; right: 16px; top: 68px; z-index: 6; max-width: 320px; flex-wrap: wrap; gap: 6px;
       background: rgba(20, 28, 36, 0.7); padding: 8px; border-radius: 12px;
     }
     body.chat-open #chat { display: flex; }
@@ -241,8 +249,7 @@
     body.riding #hint-ride { display: inline; }
     body.riding #hint-foot { display: none; }
     #btn-horn { right: 24px; bottom: 152px; min-width: 64px; font-size: 26px; }
-    #btn-flash { right: 104px; bottom: 152px; min-width: 64px; font-size: 24px; }
-    #btn-spray { display: none; right: 184px; bottom: 152px; min-width: 64px; font-size: 26px; }
+    #btn-spray { display: none; right: 104px; bottom: 152px; min-width: 64px; font-size: 26px; }
     body.firetruck #btn-spray { display: block; }
     body.debug #coins { top: 40px; }
     body.debug #minimap { top: 80px; }
@@ -267,10 +274,20 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading">Cargando Luján…</div>
-  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · 1-4 gestos · T frases · G perro · M mancha · B álbum · E subir a vehículos o a la torre (puerta de la Basílica)</span><span id="hint-ride">Vas de acompañante · E bajarte · T frases</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · L luces · F agua (autobomba) · E bajar · R reiniciar</span></div>
+  <div id="hint"><span id="hint-foot">Clic para mirar · WASD caminar · Shift correr · Espacio saltar · E acción · Q menú</span><span id="hint-ride">Vas de acompañante · E bajarte · T frases</span><span id="hint-tower">Mouse mirar · W/S zoom · A/D girar · E bajar de la torre</span><span id="hint-drive">W/S acelerar/frenar · A/D girar · Espacio freno de mano · H bocina · F agua (autobomba) · E bajar · Q menú</span></div>
   <button id="enter" class="btn" data-tap="interact">Subir</button>
-  <div id="emotes">
-    <button type="button" data-tap="emote0"></button><button type="button" data-tap="emote1"></button><button type="button" data-tap="emote2"></button><button type="button" data-tap="emote3"></button>
+  <button id="menu-btn" type="button" data-tap="menu">☰ Menú</button>
+  <div id="menu">
+    <button type="button" class="foot-only m-emote" data-tap="emote0"></button>
+    <button type="button" class="foot-only m-emote" data-tap="emote1"></button>
+    <button type="button" class="foot-only m-emote" data-tap="emote2"></button>
+    <button type="button" class="foot-only m-emote" data-tap="emote3"></button>
+    <button type="button" id="goals-btn" data-tap="goals"><b>🎯</b>Objetivos</button>
+    <button type="button" id="chat-btn" data-tap="chat"><b>💬</b>Frases</button>
+    <button type="button" id="album-btn" data-tap="album"><b>📒</b>Álbum</button>
+    <button type="button" id="dog-btn" class="foot-only" data-tap="whistle"><b>🐶</b>Silbar</button>
+    <button type="button" id="tag-btn" class="multi-only" data-tap="tag"><b>🏃</b>Mancha</button>
+    <button type="button" id="mute"></button>
   </div>
   <div id="foot-buttons">
     <button id="btn-jump" class="btn" data-tap="jump">Saltar</button>
@@ -282,20 +299,12 @@
     <button id="btn-exit" class="btn" data-tap="interact">Bajar</button>
     <button id="btn-reset" class="btn" data-tap="reset" aria-label="Reiniciar">↺</button>
     <button id="btn-horn" class="btn" data-hold="horn" aria-label="Bocina">📯</button>
-    <button id="btn-flash" class="btn" data-tap="flash" aria-label="Luces">💡</button>
     <button id="btn-spray" class="btn" data-hold="spray" aria-label="Agua">💧</button>
   </div>
   <button id="btn-tower" class="btn" data-tap="interact">Bajar</button>
   <div id="paint">Taller de pintura · elegí un color<div class="paint-colors"></div><div class="paint-special"></div><div class="paint-mods"></div><small>Especiales con monedas · Teclas 1–8 · E para bajarte</small></div>
   <div id="hats">Tienda · sombreros<div class="hat-list"></div>Accesorios<div class="extra-list"></div></div>
   <canvas id="minimap"></canvas>
-  <div id="tools">
-    <button id="mute" type="button" aria-label="Sonido"></button>
-    <button id="chat-btn" type="button" data-tap="chat" aria-label="Frases">💬</button>
-    <button id="dog-btn" type="button" data-tap="whistle" aria-label="Silbar a un perro">🐶</button>
-    <button id="tag-btn" type="button" data-tap="tag" aria-label="Mancha">🏃</button>
-    <button id="album-btn" type="button" data-tap="album" aria-label="Álbum de figuritas">📒</button>
-  </div>
   <div id="album"><div class="a-title"></div><div class="a-grid"></div><button type="button" class="a-close lb-btn small">Cerrar</button></div>
   <div id="tagbar"></div>
   <div id="chat"></div>
