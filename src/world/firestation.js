@@ -160,13 +160,19 @@ export class Fires {
     return null;
   }
 
-  // water from `from` heading (dx, dz): is it reaching the fire?
-  hose(dt, from, dx, dz) {
-    const f = this.fire, W = CONFIG.fireStation.water, F = CONFIG.fireStation.fire;
-    if (!f) return null;
+  // is water from `from` heading (dx, dz) reaching the fire?
+  reaches(from, dx, dz) {
+    const f = this.fire, W = CONFIG.fireStation.water;
+    if (!f) return false;
     const ex = f.x - from.x, ez = f.z - from.z, d = Math.hypot(ex, ez);
     const ang = Math.acos(Math.max(-1, Math.min(1, (ex * dx + ez * dz) / (d || 1))));
-    if (d > W.reach + f.size || ang > THREE.MathUtils.degToRad(W.coneDeg + 15)) return null;
+    return d <= W.reach + f.size && ang <= THREE.MathUtils.degToRad(W.coneDeg + 15);
+  }
+
+  // water on the fire: returns 'hit', 'out' (just put out) or null
+  hose(dt, from, dx, dz) {
+    const f = this.fire, F = CONFIG.fireStation.fire;
+    if (!this.reaches(from, dx, dz)) return null;
     f.progress += dt;
     if (f.progress >= F.putOut) { this.stop(); return 'out'; }
     return 'hit';
@@ -179,7 +185,13 @@ export class Fires {
       return d > F.radius[0] && d < F.radius[1] && Math.hypot(c[0], c[1]) < 450;
     });
     if (!cands.length) return false;
-    const b = cands[Math.floor(Math.random() * cands.length)], c = centroid(b.pts);
+    this.startOn(cands[Math.floor(Math.random() * cands.length)]);
+    return true;
+  }
+
+  // a fire on this building
+  startOn(b) {
+    const c = centroid(b.pts);
     const top = buildingTop(b);
     const spots = [];
     for (let i = 0; i < CONFIG.fireStation.fire.flames; i++) {
@@ -189,7 +201,6 @@ export class Fires {
     const size = Math.max(...b.pts.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1])));
     this.fire = { x: c[0], z: c[1], top, spots, size, progress: 0, t: 0 };
     this.group.visible = true;
-    return true;
   }
 
   stop() {

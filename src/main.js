@@ -31,6 +31,7 @@ import { Bubble } from './ui/bubble.js';
 import { Missions } from './missions/missions.js';
 import { Races } from './races/races.js';
 import { CoinRush } from './races/rush.js';
+import { TeamChallenge } from './races/team.js';
 import { DayNight } from './world/daynight.js';
 import { WaterSpray, Fires, nozzle } from './world/firestation.js';
 import { Trencito } from './world/trencito.js';
@@ -312,6 +313,7 @@ function updateHighFive() {
       if (Math.hypot(g.x - player.pos.x, g.z - player.pos.z) < E.fiveReach) {
         other = g; name = r.name; r.slapAt = r.emoteT;
         const now = performance.now() / 1000;
+        team?.add('five');
         if (!(now - (r.fivedAt ?? -1e9) < CONFIG.rewards.friendCooldown)) { r.fivedAt = now; setTimeout(() => award(CONFIG.rewards.highFiveFriend), 300); }
         break;
       }
@@ -546,6 +548,21 @@ let coins = null;
 const coinsEl = document.getElementById('coins');
 if (params.has('debug')) document.body.classList.add('debug'); // HUD moves below the debug overlay
 let dayNight = null;
+let team = null;
+const teamEl = document.getElementById('teambar');
+let teamPins = [];
+function updateTeam(dt) {
+  teamPins = [];
+  if (!team || !player || state === 'fly') { document.body.classList.remove('team-on'); return; }
+  const me = mePos();
+  const others = remotes ? [...remotes.list.values()].filter((r) => r.ready && r.team).map((r) => ({ name: r.name, ...r.team })) : [];
+  const res = team.update(dt, { x: me.x, z: me.z, onTrain: state === 'riding' && !!rideWith?.isTrain }, others);
+  teamEl.textContent = res.banner;
+  document.body.classList.add('team-on');
+  teamPins = res.pins;
+  if (res.done) { award(CONFIG.team.reward, '👥 ¡Desafío del grupo cumplido!'); coinBurst.fire(me.x, player.y + 2, me.z); }
+}
+
 let dogs = null, mancha = null, stickers = null, ramps = null, skidT = 0;
 const smoke = new Smoke();
 scene.add(smoke.mesh);
@@ -656,6 +673,7 @@ function updateFireTruck(dt, inp) {
     water.emit(dt, n.from, n.dx, n.dz);
     sprayT -= dt;
     if (sprayT <= 0) { sprayT = 0.25; Sound.spray(0.3); npcs?.soak(n.from.x, n.from.z, n.dx, n.dz, W.reach, W.coneDeg); }
+    team?.hose(dt, n.from, n.dx, n.dz);
     const hit = fires?.hose(dt, n.from, n.dx, n.dz);
     if (hit === 'out') { award(S.fire.reward, '¡Apagaste el incendio!'); goal('fire'); }
   }
@@ -739,7 +757,7 @@ function updateMiniMap(dt) {
     const g = r.character.group.visible && r.character.group.parent === r.group ? r.character.group.position : r.vehicle.group.position;
     friends.push({ x: g.x, z: g.z });
   }
-  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, [...missionPins, ...(races ? races.pins() : []), ...firePins()]);
+  minimap.update(dt, at, Math.atan2(-_dir.x, -_dir.z), coins, friends, [...missionPins, ...(races ? races.pins() : []), ...firePins(), ...teamPins]);
 }
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
@@ -780,6 +798,7 @@ function collectCoins(circles) {
     coinBurst.fire(c.x, c.y, c.z);
     Sound.coin();
     goal('coin');
+    team?.add('coin');
   }
 }
 
@@ -931,6 +950,7 @@ function startMultiplayer() {
       net.close();
       net = null;
       if (rush) { scene.remove(rush.mesh); rush = null; }
+      if (team) { scene.remove(team.group); team = null; document.body.classList.remove('team-on'); }
       if (mancha) { scene.remove(mancha.myRing); mancha = null; document.body.classList.remove('tag-on', 'tag-playing'); }
       document.body.classList.remove('multi');
     });
@@ -938,6 +958,8 @@ function startMultiplayer() {
   updateRoom();
   rush = new CoinRush(world_, net.code);
   scene.add(rush.mesh);
+  team = new TeamChallenge(cityData, world_, net.code);
+  scene.add(team.group);
   mancha = new Mancha();
   scene.add(mancha.myRing);
   // tap the badge: share the room link
@@ -962,7 +984,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { quality: () => quality, goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { team: () => team, quality: () => quality, goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -1000,6 +1022,7 @@ function sendState(dt) {
     ...(rush ? rush.stateBits() : [0, 0, 0, 0, 0]), // coin race: round and coins taken
     ...(mancha ? mancha.stateBits() : [0, 0, 0]), // mancha: playing/it, last tagged, tag counter
     wallet.extra, wallet.modsOn, // accessory, your car's extras
+    ...(team ? team.stateBits() : [0, 0, 0]), // team challenge: round, my part, flag
   ]);
 }
 
@@ -1142,6 +1165,7 @@ renderer.setAnimationLoop(() => {
   updateDogsAndTag(dt, frameInp);
   updateStickers(dt, frameInp);
   updateStunts(dt);
+  updateTeam(dt);
   if (player) sendState(dt);
   updateSounds(dt, lastInp);
   burst.update(dt);

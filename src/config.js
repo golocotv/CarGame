@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '25.0',
+  version: '26.0',
 
   dataUrl: 'data/city.json',
 
@@ -336,6 +336,22 @@ export const CONFIG = {
     followGap: 1.8, // m behind you
     lost: 45, // m: further than this, it catches up at once
     firstFriend: 5, // coins
+  },
+
+  // Team challenges in a room (races/team.js): the same challenge for everyone, done together
+  team: {
+    kinds: ['fire', 'coins', 'fives', 'train', 'meet'],
+    reward: 15, // coins for everyone
+    pause: 15, // s before the next challenge
+    fireSeconds: 9, fireRadius: 260, // seconds of water from everyone's hoses; fire within this far of the plaza
+    coins: 30, fives: 3,
+    meetRadius: 12, meetColor: '#7CE0A3',
+    meetSpots: [
+      { name: 'el monumento', at: [10, 6] },
+      { name: 'el taller de pintura', at: [-100.7, 165.3] },
+      { name: 'el cuartel de bomberos', at: [-12, 228] },
+      { name: 'la arcada (recova)', at: [30, -80] },
+    ],
   },
 
   // Mancha (tag) in a room

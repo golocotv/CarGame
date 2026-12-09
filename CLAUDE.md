@@ -46,7 +46,8 @@ src/
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive), headlights.js, carmods.js
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring), dogs.js
-  races/              races.js (time trials), rush.js (coin race in a room), mancha.js (tag in a room)
+  races/              races.js (time trials), rush.js (coin race in a room), mancha.js (tag in a room),
+                      team.js (team challenges in a room)
   missions/           missions.js (taxi rides, deliveries, colectivo routes), goals.js (goal board)
   rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device),
                       stickers.js (figuritas and the album)

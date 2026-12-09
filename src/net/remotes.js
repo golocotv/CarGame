@@ -212,6 +212,8 @@ class RemotePlayer {
     this.finishCount = fin;
     // mancha: [33] 0 not playing, 1 playing, 2 has it; [34] last tagged id + 1; [35] tag counter
     this.mancha = Math.round(B[33]); this.mTagged = Math.round(B[34]) - 1; this.mSeq = Math.round(B[35]);
+    // team challenge: [38] round, [39] contribution, [40] flag (on the trencito / at the spot)
+    this.team = { round: Math.round(B[38]), contrib: Math.max(0, B[39]), flag: B[40] ? 1 : 0 };
     // coin race: [28] round, [29..32] coins taken (5 bits each)
     this.rush = { round: Math.round(B[28]), mask: [29, 30, 31, 32].reduce((m, k, i) => m | ((Math.round(B[k]) & 31) << (i * 5)), 0) };
 

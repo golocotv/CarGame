@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 26.0 | 👥 Team challenges in rooms: a big fire to put out together, coins as a team, high fives, everyone on the trencito, meet at a spot; everyone gets coins |
 | 25.0 | Friends on different versions can play together (and are told to reload); "Hay una versión nueva" button when the web has a newer version; automatic speed mode for slower phones (fewer details and people) |
 | 24.0 | Stunt ramps (🔶 on the map) in parking lots, parks and the plaza: fly, steer to spin in the air, land with a bump; coins for airtime and spins; tire smoke when drifting |
 | 23.0 | 🎯 Goal board: 3 small goals at a time that pay coins and lead you through everything in town (next goal shown by your coins); first-time tour (☰ Menú → Ayuda to see it again) |

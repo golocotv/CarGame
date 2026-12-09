@@ -246,6 +246,13 @@
       background: rgba(80, 10, 10, 0.62); border-radius: 10px; font: 600 13px system-ui, sans-serif; padding: 4px 10px; max-width: 46vw;
     }
     body.tag-on #tagbar { display: block; }
+    #teambar {
+      display: none; position: fixed; right: 16px; top: 68px; z-index: 3; color: #D8FFE6; pointer-events: none;
+      background: rgba(10, 60, 30, 0.68); border-radius: 10px; font: 600 13px system-ui, sans-serif; padding: 4px 10px; max-width: 46vw;
+    }
+    body.multi.team-on #teambar { display: block; }
+    body.multi.team-on #rush, body.multi.team-on #tagbar { top: 98px; }
+    body.menu-open #teambar { display: none; }
     body.tag-on #rush, body.menu-open #rush, body.menu-open #tagbar { display: none !important; }
     #chat {
       display: none; position: fixed; right: 16px; top: 68px; z-index: 6; max-width: 320px; flex-wrap: wrap; gap: 6px;
@@ -345,6 +352,7 @@
   <div id="tour"><div class="t-step"></div><div class="t-text"></div><div class="t-buttons"><button type="button" class="t-skip lb-btn alt small">Saltar</button><button type="button" class="t-next lb-btn small">Siguiente</button></div></div>
   <div id="album"><div class="a-title"></div><div class="a-grid"></div><button type="button" class="a-close lb-btn small">Cerrar</button></div>
   <div id="tagbar"></div>
+  <div id="teambar"></div>
   <div id="chat"></div>
   <div id="race"><span class="r-text"></span><button type="button" class="r-cancel" aria-label="Cancelar carrera">✖</button></div>
   <div id="rush"></div>
