@@ -10,10 +10,12 @@ export class Ramps {
     this.list = place(city, world);
     this.group = new THREE.Group();
     this.group.name = 'ramps';
-    const geo = wedge(R.length, R.width, R.height);
+    const mega = megaRamp(city, world, this.list);
+    if (mega) this.list.push(mega);
+    const geo = wedge(R.length, R.width, R.height, '#F2C230');
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
     for (const r of this.list) {
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(r.mega ? wedge(r.L, r.W, r.H, CONFIG.tricks.mega.color) : geo, mat);
       m.position.set(r.x, r.y, r.z);
       m.rotation.y = r.h;
       m.matrixAutoUpdate = false;
@@ -24,29 +26,31 @@ export class Ramps {
 
   // ramp surface under (x, z): {height, ramp, u (0 at the bottom .. 1 at the lip)} or null
   at(x, z) {
-    const R = CONFIG.ramps;
     for (const r of this.list) {
       const dx = x - r.x, dz = z - r.z;
+      if (Math.abs(dx) > r.L || Math.abs(dz) > r.L) continue;
       const u = dx * Math.sin(r.h) + dz * Math.cos(r.h); // along the ramp (from its middle)
       const v = dx * Math.cos(r.h) - dz * Math.sin(r.h);
-      if (Math.abs(v) > R.width / 2 || u < -R.length / 2 || u > R.length / 2) continue;
-      const k = (u + R.length / 2) / R.length;
-      return { height: k * R.height, ramp: r, u: k };
+      if (Math.abs(v) > r.W / 2 || u < -r.L / 2 || u > r.L / 2) continue;
+      const k = (u + r.L / 2) / r.L;
+      return { height: k * r.H, ramp: r, u: k };
     }
     return null;
   }
 }
 
 // find open spots: parking lots, parks and the plaza; the run-up and the landing must be clear
+function clearLine(world, x, z, h, from, to, half) {
+  for (let s = from; s <= to; s += 2) {
+    const px = x + Math.sin(h) * s, pz = z + Math.cos(h) * s;
+    if (world.blocked(px, pz, half + 0.5, true) || Math.hypot(px, pz) > 450) return false;
+  }
+  return true;
+}
+
 function place(city, world) {
   const R = CONFIG.ramps, out = [];
-  const clear = (x, z, h, from, to) => {
-    for (let s = from; s <= to; s += 2) {
-      const px = x + Math.sin(h) * s, pz = z + Math.cos(h) * s;
-      if (world.blocked(px, pz, R.width / 2 + 0.5, true) || Math.hypot(px, pz) > 450) return false;
-    }
-    return true;
-  };
+  const clear = (x, z, h, from, to) => clearLine(world, x, z, h, from, to, R.width / 2);
   const areas = city.areas.filter((a) => a.kind === 'parking' || a.kind === 'grass');
   if (city.plaza) areas.unshift(city.plaza);
   for (const a of areas) {
@@ -60,17 +64,42 @@ function place(city, world) {
       const x = c[0] - Math.sin(h) * off, z = c[1] - Math.cos(h) * off;
       if (out.some((r) => Math.hypot(r.x - x, r.z - z) < 60)) continue;
       if (!clear(x, z, h, -R.runUp, R.landing)) continue;
-      out.push({ x, z, h, y: world.groundAt(x, z, CONFIG.ground.layers.road) });
+      out.push({ x, z, h, y: world.groundAt(x, z, CONFIG.ground.layers.road), L: R.length, W: R.width, H: R.height });
       done = true;
     }
   }
   return out;
 }
 
+// the secret mega ramp: far from the plaza, on a long straight with lots of room (not on the map)
+function megaRamp(city, world, others) {
+  const R = CONFIG.ramps, M = CONFIG.tricks.mega;
+  const L = R.length * M.length, W = R.width * M.width, H = R.height * M.height;
+  const cands = [];
+  for (const st of city.streets) { // points every 10 m along the bigger streets, both ways
+    if (!['primary', 'secondary', 'tertiary', 'residential'].includes(st.kind)) continue;
+    for (let i = 0; i < st.pts.length - 1; i++) {
+      const [ax, az] = st.pts[i], [bx, bz] = st.pts[i + 1], len = Math.hypot(bx - ax, bz - az);
+      const h = Math.atan2(bx - ax, bz - az);
+      for (let t = 0; t < len; t += 10) {
+        const x = ax + Math.sin(h) * t, z = az + Math.cos(h) * t, d = Math.hypot(x, z);
+        cands.push({ x, z, h, d }, { x, z, h: h + Math.PI, d });
+      }
+    }
+  }
+  cands.sort((a, b) => b.d - a.d); // the farthest first
+  for (const c of cands) {
+    if (c.d > 430 || c.d < 180 || others.some((r) => Math.hypot(r.x - c.x, r.z - c.z) < 80)) continue;
+    if (!clearLine(world, c.x, c.z, c.h, -M.runUp, M.landing, W / 2)) continue;
+    return { x: c.x, z: c.z, h: c.h, y: world.groundAt(c.x, c.z, CONFIG.ground.layers.road), L, W, H, mega: true };
+  }
+  return null;
+}
+
 // a wedge: low end at -L/2, lip at +L/2, with hazard stripes along the lip and arrows on the slope
-function wedge(L, W, H) {
+function wedge(L, W, H, lip) {
   const pos = [], col = [];
-  const yellow = new THREE.Color('#F2C230'), dark = new THREE.Color('#3B3D40'), side = new THREE.Color('#9A968E');
+  const yellow = new THREE.Color(lip), dark = new THREE.Color('#3B3D40'), side = new THREE.Color('#9A968E');
   const v = (x, y, z) => new THREE.Vector3(x, y, z);
   const tri = (a, b, c, color) => { for (const p of [a, b, c]) { pos.push(p.x, p.y, p.z); col.push(color.r, color.g, color.b); } };
   const hw = W / 2, hl = L / 2;

@@ -56,6 +56,7 @@ export class Touch {
         this.lookId = t.identifier;
         this.lx = t.clientX;
         this.ly = t.clientY;
+        this.sx = t.clientX; this.sy = t.clientY; this.st = performance.now(); // (quick swipes: tricks)
       }
     }
   }
@@ -90,6 +91,8 @@ export class Touch {
         this.base.style.display = 'none';
       } else if (t.identifier === this.lookId) {
         this.lookId = null;
+        const S = CONFIG.tricks.swipe, dx = t.clientX - this.sx, dy = t.clientY - this.sy;
+        if (performance.now() - this.st < S.ms && Math.abs(dy) > S.px && Math.abs(dy) > Math.abs(dx) * 1.5) this.taps.add(dy < 0 ? 'swipeUp' : 'swipeDown');
       }
     }
   }

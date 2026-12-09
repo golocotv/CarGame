@@ -11,7 +11,8 @@ import { CarModel } from '../vehicle/carModel.js';
 import { resolveLook } from '../player/look.js';
 import { poseBody } from '../player/player.js';
 import { vehicleModel, sirenPhase, SEATS, PERSON_HIP } from '../npc/models.js';
-import { driveSpec } from '../vehicle/car.js';
+import { driveSpec, flipBody } from '../vehicle/car.js';
+import { makeParachute, makeFlames } from '../player/secrets.js';
 
 export class Remotes {
   constructor(scene) {
@@ -64,6 +65,8 @@ class RemotePlayer {
     this.character = new Character(p.look);
     this.ownPaint = paintIndex(resolveLook(p.look).car);
     this.group.add(this.character.group);
+    this.parachute = null; // made the first time they use it
+    this.size = 1; // giant (secret)
     this.label = makeLabel(p.name);
     this.group.add(this.label);
     this.bubble = new Bubble();
@@ -93,6 +96,8 @@ class RemotePlayer {
     else { v.group = new THREE.Group(); v.body = vehicleModel(kind, paint); v.group.add(v.body); }
     v.lights = new Headlights(v.spec.size, v.spec.twoWheel);
     (v.body || v.model.body).add(v.lights.group);
+    v.flames = makeFlames(v.spec.size); // secret turbo
+    v.group.add(v.flames);
     this.group.add(v.group);
     this.vehicle = v;
   }
@@ -139,7 +144,13 @@ class RemotePlayer {
       V.body.rotation.set(-L(10), 0, L(11) + lean);
       const siren = V.body.userData.siren;
       if (siren) { const ph = sirenPhase(now); siren.forEach((m, i) => { m.visible = ph === i; }); }
+      V.lean = lean;
     }
+    // [43], [44]: flips and barrel rolls in the air; [45] bits: 1 giant, 2 parachute, 4 turbo
+    flipBody(V.body || V.model.body, L(10), L(11) + (V.lean || 0), ang(43), ang(44), spec.size.height / 2);
+    const sec = Math.round(B[45]) | 0;
+    V.flames.visible = (sec & 4) !== 0;
+    if (V.flames.visible) V.flames.userData.flicker(now);
 
     // character: walking, knocked over, riding a moto/bike, or hidden inside a car
     const ch = this.character, riding = driving && spec.twoWheel;
@@ -188,17 +199,27 @@ class RemotePlayer {
       const x = L(1), z = L(3);
       // knocked over: tilt and lift come straight from the newest snapshot (tumbling can't be interpolated)
       const kb = { tilt: B[14], lift: B[15], air: 0 };
-      poseBody(ch, x, L(2), z, kb.tilt ? B[4] : ang(4), kb);
+      const flip = ang(41), twirl = ang(42); // [41], [42]: flips and twirls in the air
+      poseBody(ch, x, L(2), z, (kb.tilt ? B[4] : ang(4)) + twirl, { ...kb, tilt: kb.tilt + flip });
       const moved = this.prevPos ? Math.hypot(x - this.prevPos.x, z - this.prevPos.z) : 0;
+      const chute = (sec & 2) !== 0;
+      if (chute && !this.parachute) { this.parachute = makeParachute(); ch.tumble.add(this.parachute); }
+      if (this.parachute) this.parachute.visible = chute;
       if (kb.tilt || kb.lift) ch.setPose({ armL: -2.6, armR: -2.6, legL: 0.5, legR: -0.5 });
+      else if (Math.abs(flip) > 0.05 || Math.abs(twirl) > 0.05) ch.setPose(CONFIG.tricks.tuckPose);
+      else if (chute) ch.setPose({ armL: -2.9, armR: -2.9, armLz: 0.3, armRz: -0.3, legL: -0.25, legR: 0.2 });
       else if (emote) ch.setPose(emotePose(emote, this.emoteT, this.slapAt >= 0 ? this.emoteT - this.slapAt : -1));
       else ch.animate(dt, dt > 0 ? moved / dt : 0, moved);
       this.prevPos = { x, z };
-    } else this.prevPos = null;
+    } else { this.prevPos = null; if (this.parachute) this.parachute.visible = false; }
+    // giant: grows and shrinks smoothly
+    this.size += (((sec & 1) && !driving && !passenger ? CONFIG.tricks.giant.scale : 1) - this.size) * (1 - Math.exp(-CONFIG.tricks.giant.grow * dt));
+    if (Math.abs(this.size - 1) < 0.002) this.size = 1;
+    ch.group.scale.setScalar(this.size);
 
     // label above the head, or above the vehicle
     const lp = driving ? vg.position : { x: L(1), y: L(2), z: L(3) };
-    const lh = driving ? spec.size.height + (riding ? 1.2 : 0.7) : passenger ? 2.4 : CONFIG.net.labelHeight;
+    const lh = driving ? spec.size.height + (riding ? 1.2 : 0.7) : passenger ? 2.4 : CONFIG.net.labelHeight * this.size;
     this.label.position.set(lp.x, lp.y + lh, lp.z);
     // [22]: quick-chat phrase + 1 while its bubble is up
     const said = Math.round(B[22]) | 0;

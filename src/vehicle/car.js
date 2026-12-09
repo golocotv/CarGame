@@ -9,6 +9,7 @@ import { CarModel } from './carModel.js';
 import { vehicleModel, sirenPhase, tintVehicle } from '../npc/models.js';
 import { pushCircle } from '../collision.js';
 import { Headlights } from './headlights.js';
+import { makeFlames } from '../player/secrets.js';
 
 const ROAD_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
 
@@ -42,6 +43,11 @@ export class Car {
     this.speed = 0; // signed, along heading
     this.y = 0; this.pitch = 0; this.roll = 0; this.lean = 0;
     this.air = 0; this.vy = 0; this.airT = 0; this.spun = 0; this.airPitch = 0; this.rampY = 0; this.rampPitch = 0; this.slip = 0;
+    this.flipP = 0; this.flipR = 0; // tricks in the air: extra nose-up pitch (front flip < 0) and roll (radians)
+    this.tumble = 0; this.hop = 0; // landed on the roof: s left of rolling back onto the wheels, and its hop
+    this.turbo = 0; // s of secret turbo left
+    this.flames = makeFlames(this.C.size);
+    this.object.add(this.flames);
     this.time = 0;
     if (at) {
       this.pos.x = at.x; this.pos.z = at.z; this.heading = at.heading;
@@ -135,6 +141,7 @@ export class Car {
 
   reset() {
     this.air = 0; this.vy = 0; this.rampY = 0;
+    this.flipP = this.flipR = 0; this.tumble = 0; this.hop = 0;
     this.placeAtStreet(this.pos.x, this.pos.z, false) || this.placeAtStreet(this.pos.x, this.pos.z, true);
   }
 
@@ -145,6 +152,8 @@ export class Car {
     this.dynamic = dynamic;
     this.time += dt;
     const C = this.C;
+    if (this.turbo > 0) this.turbo -= dt;
+    if (this.tumble > 0) { this.rollOver(dt); ctl = null; } // landed on the roof: no control while it rolls back
     const f0 = this.fwd(), l0 = this.left();
     let s = this.vel.x * f0.x + this.vel.z * f0.z;
     const lat = this.vel.x * l0.x + this.vel.z * l0.z;
@@ -161,8 +170,9 @@ export class Car {
     // longitudinal
     const towardZero = (v, amount) => (Math.abs(v) <= amount ? 0 : v - Math.sign(v) * amount);
     const throttle = ctl?.throttle ?? 0, brake = ctl?.brake ?? 0, hand = ctl?.handbrake ?? false;
+    const boost = this.turbo > 0 ? CONFIG.tricks.turbo.boost : 1; // secret turbo
     if (!ctl) s = towardZero(s, C.brake * dt);
-    else if (throttle > 0 && brake === 0) s = s < -0.05 ? Math.min(0, s + C.brake * dt) : Math.min(C.topSpeed, s + C.accel * throttle * dt);
+    else if (throttle > 0 && brake === 0) s = s < -0.05 ? Math.min(0, s + C.brake * dt) : Math.min(C.topSpeed * boost, s + C.accel * boost * throttle * dt);
     else if (brake > 0 && throttle === 0) s = s > 0.05 ? Math.max(0, s - C.brake * dt) : Math.max(-C.reverseTopSpeed, s - C.reverseAccel * brake * dt);
     else s = towardZero(s, C.coast * dt);
     if (hand) s = towardZero(s, C.handbrakeDecel * dt);
@@ -204,28 +214,54 @@ export class Car {
       this.heading += spin;
       this.spun += spin;
       this.airPitch += (-0.2 - this.airPitch) * Math.min(1, dt * 1.6);
+      // tricks: gas = front flip, brake = backflip, horn = barrel roll; let go and it finishes the nearest turn
+      const K = CONFIG.tricks.car;
+      const fl = (ctl?.throttle ? 1 : 0) - (ctl?.brake ? 1 : 0);
+      this.flipP = fl ? this.flipP - fl * K.flipRate * dt : settle(this.flipP, K.flipRate * dt);
+      this.flipR = ctl?.horn ? this.flipR + K.rollRate * dt : settle(this.flipR, K.rollRate * dt);
       if (this.air <= 0) {
         this.air = 0; this.vy = 0;
-        this.landed = { t: this.airT, spins: Math.floor(Math.abs(this.spun) / (Math.PI * 2) + 0.2) };
-        // land facing the way you're moving (so a half-spin doesn't send you backwards)
         const v = Math.hypot(this.vel.x, this.vel.z), f = this.fwd();
-        if (v > 1 && (this.vel.x * f.x + this.vel.z * f.z) < 0) { this.vel.x *= -0.3; this.vel.z *= -0.3; }
+        const along = v > 1 ? (this.vel.x * f.x + this.vel.z * f.z) / v : 1;
+        const P = wrap(this.flipP), Q = wrap(this.flipR), off = THREE.MathUtils.radToDeg(Math.max(Math.abs(P), Math.abs(Q)));
+        const nf = Math.round(this.flipP / TAU);
+        const roof = off > K.roofDeg;
+        this.landed = {
+          t: this.airT, spins: Math.floor(Math.abs(this.spun) / TAU + 0.2),
+          flips: Math.abs(nf), front: nf < 0, rolls: Math.abs(Math.round(this.flipR / TAU)),
+          roof, clean: off < K.cleanDeg, perfect: off < K.perfectDeg && Math.abs(along) > Math.cos(THREE.MathUtils.degToRad(20)),
+        };
+        this.flipP = P; this.flipR = Q; // what's left settles on the ground
+        // land facing the way you're moving (so a half-spin doesn't send you backwards)
+        if (v > 1 && along < 0) { this.vel.x *= -0.3; this.vel.z *= -0.3; }
+        if (roof) { // on the roof: hop and roll back onto the wheels
+          this.tumble = K.tumbleTime;
+          const rollIt = Math.abs(Q) >= Math.abs(P);
+          this.tumbleFrom = { p: P, r: Q, tp: rollIt ? 0 : Math.sign(P) * TAU, tr: rollIt ? Math.sign(Q) * TAU : 0 };
+          this.vel.x *= 0.35; this.vel.z *= 0.35;
+        }
       }
       this.rampY = 0;
       return;
+    }
+    if (this.tumble <= 0) { // leftover tilt from a sloppy landing settles
+      const k = Math.exp(-8 * dt);
+      this.flipP *= k; this.flipR *= k;
+      if (Math.abs(this.flipP) < 1e-3) this.flipP = 0;
+      if (Math.abs(this.flipR) < 1e-3) this.flipR = 0;
     }
     const at = this.ramps?.at(this.pos.x, this.pos.z);
     if (at) {
       const along = Math.sin(at.ramp.h) * this.vel.x + Math.cos(at.ramp.h) * this.vel.z;
       this.rampY = at.height;
-      this.rampPitch = Math.atan2(R.height, R.length) * Math.cos(this.heading - at.ramp.h);
-      this.lastRamp = { u: at.u, along };
+      this.rampPitch = Math.atan2(at.ramp.H, at.ramp.L) * Math.cos(this.heading - at.ramp.h);
+      this.lastRamp = { u: at.u, along, ramp: at.ramp };
     } else {
       const L = this.lastRamp;
-      if (L && L.u > 0.8 && L.along > R.minSpeed) { // off the lip: fly
-        this.air = R.height;
-        this.vy = L.along * (R.height / R.length) * R.launch + R.pop;
-        this.airT = 0; this.spun = 0;
+      if (L && L.u > 0.8 && L.along > R.minSpeed && this.tumble <= 0) { // off the lip: fly
+        this.air = L.ramp.H;
+        this.vy = L.along * (L.ramp.H / L.ramp.L) * R.launch + R.pop;
+        this.airT = 0; this.spun = 0; this.flipP = this.flipR = 0;
         this.airPitch = this.rampPitch || 0;
       }
       this.rampY = 0; this.rampPitch = 0;
@@ -233,8 +269,19 @@ export class Car {
     }
   }
 
-  // how high the body is above the ground (ramp surface + flight)
-  get lift() { return (this.rampY || 0) + (this.air || 0); }
+  // landed on the roof: a hop while it rolls back onto its wheels
+  rollOver(dt) {
+    const K = CONFIG.tricks.car, F = this.tumbleFrom;
+    this.tumble = Math.max(0, this.tumble - dt);
+    const u = 1 - this.tumble / K.tumbleTime, e = u * u * (3 - 2 * u);
+    this.hop = K.tumbleHop * Math.sin(u * Math.PI);
+    this.flipP = F.p + (F.tp - F.p) * e;
+    this.flipR = F.r + (F.tr - F.r) * e;
+    if (this.tumble <= 0) { this.flipP = this.flipR = 0; this.hop = 0; }
+  }
+
+  // how high the body is above the ground (ramp surface + flight + a roof-landing hop)
+  get lift() { return (this.rampY || 0) + (this.air || 0) + (this.hop || 0); }
 
   moveWithCollision(dt) {
     const C = this.C;
@@ -323,7 +370,27 @@ export class Car {
       const siren = this.body.userData.siren;
       if (siren) { const ph = sirenPhase(this.time); siren.forEach((m, i) => { m.visible = ph === i; }); }
     }
+    flipBody(this.body || this.model.body, this.pitch, this.roll + this.lean, this.flipP, this.flipR, C.size.height / 2);
+    this.flames.visible = this.turbo > 0;
+    if (this.flames.visible) this.flames.userData.flicker(this.time);
   }
+}
+
+// add trick flips to a vehicle body, turning about its middle (hc m up) instead of the wheels
+export function flipBody(body, pitch, roll, fp, fr, hc) {
+  if (Math.abs(fp) + Math.abs(fr) < 1e-4) { if (body.userData.flipped) { body.position.set(0, 0, 0); body.userData.flipped = false; } return; }
+  body.rotation.set(-(pitch + fp), 0, roll + fr);
+  _c.set(0, hc, 0).applyEuler(body.rotation);
+  body.position.set(-_c.x, hc - _c.y, -_c.z);
+  body.userData.flipped = true;
+}
+const _c = new THREE.Vector3();
+const TAU = Math.PI * 2;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// move toward the nearest whole turn
+function settle(a, step) {
+  const t = Math.round(a / TAU) * TAU;
+  return Math.abs(t - a) <= step ? t : a + Math.sign(t - a) * step;
 }
 
 // Nearest point on a drivable street center line: {x, z, angle (heading along the street), w}

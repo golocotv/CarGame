@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 27.0 | 🤸 Jump tricks: flips, double jump with a twirl, wall flips; car flips and barrel rolls off ramps with combos and perfect landings. Plus a few secrets hidden in town (find them yourself) |
 | 26.0 | 👥 Team challenges in rooms: a big fire to put out together, coins as a team, high fives, everyone on the trencito, meet at a spot; everyone gets coins |
 | 25.0 | Friends on different versions can play together (and are told to reload); "Hay una versión nueva" button when the web has a newer version; automatic speed mode for slower phones (fewer details and people) |
 | 24.0 | Stunt ramps (🔶 on the map) in parking lots, parks and the plaza: fly, steer to spin in the air, land with a bump; coins for airtime and spins; tire smoke when drifting |

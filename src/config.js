@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '26.0',
+  version: '27.0',
 
   dataUrl: 'data/city.json',
 
@@ -266,6 +266,39 @@ export const CONFIG = {
     coinsPerSecond: 3, spinCoins: 3,
     shake: 0.35, // camera shake on landing (m)
     smoke: { puffs: 60, color: '#D9D4CB', skidSlip: 3.2 }, // tire smoke when sliding faster than skidSlip m/s
+  },
+
+  // Jump tricks, on foot and with a car. Not explained anywhere in the game on purpose: players discover them.
+  //   on foot: Space then E in the air = backflip; Space while running = front flip; Space again in the air =
+  //   double jump with a twirl; Space again next to a wall = wall flip. Phone: swipe up/down in the air.
+  //   car in the air: gas = front flip, brake = backflip, horn = barrel roll (steering spins, see ramps).
+  //   secrets: up up down down jump (moon jump); tap the Belgrano statue 5 times (giant); 3 honks then gas (turbo)
+  tricks: {
+    flipTime: 0.6, twirlTime: 0.45, // s for a full flip / twirl
+    flipBoost: 7.6, // m/s up when a flip starts (enough air to finish it)
+    doubleJump: 6.6, // m/s up for the second jump
+    wallReach: 0.75, wallPush: 4.5, // m from a wall to kick off it; m/s away from it
+    swipe: { px: 45, ms: 400 }, // phone: a quick vertical swipe on the right half
+    tuckPose: { armL: -1.0, armR: -1.0, legL: -1.7, legR: -1.7, bob: -0.15 },
+    tadaPose: { armL: -2.8, armR: -2.8, armLz: 0.6, armRz: -0.6 }, tadaTime: 0.6,
+    plopPose: { legL: -1.5, legR: -1.5, armL: -0.3, armR: -0.3, armLz: 0.5, armRz: -0.5 }, plopTime: 0.9, plopDrop: 0.42,
+    names: { back: '¡Mortal atrás!', front: '¡Mortal!', twirl: '¡Giro!', wall: '¡Mortal en la pared!' },
+    coins: { back: 2, front: 2, twirl: 1, wall: 3 }, comboBonus: 2, // + per extra trick in the same jump
+    payGap: 5, // s between paid tricks on foot (no coin farming by jumping on the spot)
+    popMs: 1400, // trick name on screen
+    car: {
+      flipRate: 6, rollRate: 7, // rad/s while holding gas/brake or the horn in the air
+      cleanDeg: 40, perfectDeg: 16, roofDeg: 115, // landing: wheels down / perfect / on the roof
+      coins: { flip: 4, roll: 4 }, perfect: 2, // perfect landing multiplies
+      tumbleTime: 1.3, tumbleHop: 1.1, // roof landing: hop and roll back onto the wheels
+      names: { flip: '¡Mortal!', back: '¡Mortal atrás!', roll: '¡Tirabuzón!', spin: '¡Trompo!', two: '¡Tornado!', three: '¡Locura total!' },
+    },
+    sequenceWindow: 4, // s to enter a 5-step secret
+    secretReward: 25, // coins the first time you find each secret
+    moon: { height: 55, fall: 4.2, glide: 3.2, camera: 2.2, colors: ['#75AADB', '#FFFFFF'], sun: '#F6B40E' },
+    giant: { scale: 5, time: 20, grow: 1.5, speed: 2.2, scareRadius: 28, stepEvery: 0.45, taps: 5, tapRadius: 6, tapRange: 160, camera: 3.2 },
+    turbo: { honks: 3, window: 1.6, arm: 1.2, time: 3, boost: 1.55, flame: '#FF8A1A', core: '#FFE14D' },
+    mega: { length: 2.2, height: 2.6, width: 1.4, runUp: 70, landing: 90, color: '#C8402E' }, // × a normal ramp; hidden, far out
   },
 
   // Goal board (🎯 Objetivos): `slots` goals at a time; on = the game event that counts; never-done goals come first

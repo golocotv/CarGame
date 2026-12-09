@@ -36,6 +36,8 @@ import { DayNight } from './world/daynight.js';
 import { WaterSpray, Fires, nozzle } from './world/firestation.js';
 import { Trencito } from './world/trencito.js';
 import { Ramps } from './world/ramps.js';
+import { Sequence, StickTaps } from './player/secrets.js';
+import { monumentFootprint } from './world/landmarks/monument.js';
 import { Smoke } from './world/smoke.js';
 import { Dogs } from './npc/dogs.js';
 import { Mancha } from './races/mancha.js';
@@ -586,11 +588,117 @@ function updateStunts(dt) {
   smoke.emit(v.pos.x, v.y + 0.3, v.pos.z, 8, 1.2, v.C.size.length * 0.6);
   Sound.thud();
   chasecam.shake = Math.min(1, R.shake * (0.6 + L.t));
+  if (L.roof) { Sound.boing(); trickPop('¡Uy! Patas para arriba'); return; }
   if (L.t < R.minAir) return;
-  const coins = Math.round(L.t * R.coinsPerSecond) + L.spins * R.spinCoins;
-  award(coins, `¡Salto de ${L.t.toFixed(1)} s${L.spins ? ` con ${L.spins} vuelta${L.spins > 1 ? 's' : ''}` : ''}!`);
+  // tricks: names, a multiplier for mixing them, and double for a perfect landing
+  const K = CONFIG.tricks.car, kinds = [];
+  if (L.spins) kinds.push(['spin', L.spins]);
+  if (L.flips) kinds.push([L.front ? 'flip' : 'back', L.flips]);
+  if (L.rolls) kinds.push(['roll', L.rolls]);
+  let coins = Math.round(L.t * R.coinsPerSecond) + L.spins * R.spinCoins + L.flips * K.coins.flip + L.rolls * K.coins.roll;
+  coins *= Math.max(1, kinds.length);
+  if (L.perfect && kinds.length) coins *= K.perfect;
+  const name = kinds.length >= 3 ? K.names.three : kinds.length === 2 ? K.names.two
+    : kinds.length ? `${kinds[0][1] > 1 ? `${kinds[0][1]}× ` : ''}${K.names[kinds[0][0]]}` : `¡Salto de ${L.t.toFixed(1)} s!`;
+  trickPop(`${name}${L.perfect && kinds.length ? ' ¡Aterrizaje perfecto!' : ''}`, coins);
+  award(coins);
+  Sound.reward();
   goal('stunt');
   if (L.spins) goal('spin');
+}
+
+// ---------------------------------------------------------------- tricks and secrets (never advertised: players find them)
+const trickEl = document.getElementById('trick');
+let trickTimer = 0, trickPaidAt = -1e9;
+function trickPop(text, coins = 0) {
+  trickEl.textContent = '';
+  trickEl.append(text);
+  if (coins) { const c = document.createElement('b'); c.innerHTML = ` +${coins} <i class="coin"></i>`; trickEl.appendChild(c); }
+  trickEl.classList.remove('show');
+  void trickEl.offsetWidth; // restart the animation
+  trickEl.classList.add('show');
+  clearTimeout(trickTimer);
+  trickTimer = setTimeout(() => trickEl.classList.remove('show'), CONFIG.tricks.popMs);
+}
+function foundSecret(key, text) {
+  Sound.secret();
+  trickPop(text);
+  if (wallet.once(`secret:${key}`)) setTimeout(() => award(CONFIG.tricks.secretReward, '🤫 ¡Descubriste un secreto!'), 1200);
+}
+const moonSeq = new Sequence(['u', 'u', 'd', 'd', 'j']), stick = new StickTaps();
+let statueTaps = [], statuePos = null, hornWas = false, honks = [], turboArmed = 0, gasWas = false, giantStep = 0, scareT = 0;
+
+// on foot, before the player moves: up, up, down, down, jump = moon jump
+function secretInputs(inp) {
+  const now = performance.now() / 1000;
+  const s = stick.read(inp.forward);
+  if (s) moonSeq.push(s, now);
+  if (inp.jump && moonSeq.push('j', now) && !player.knocked && !player.moon) {
+    inp.jump = false;
+    if (player.startMoon()) foundSecret('moon', '🚀 ¡SALTO LUNAR!');
+  }
+}
+
+// on foot, after the player moves: sounds and coins for tricks; the giant
+function updateTricks(dt) {
+  const E = player.events, T = CONFIG.tricks;
+  if (E.trick) Sound.whoosh();
+  const L = E.landed;
+  if (L && !L.clean) { Sound.boing(); trickPop('¡Uy!'); }
+  else if (L && L.tricks.length) {
+    const now = performance.now() / 1000, names = L.tricks.map((k) => T.names[k]);
+    let coins = 0;
+    if (now - trickPaidAt > T.payGap) { // (no coin farming on the spot)
+      coins = L.tricks.reduce((n, k) => n + T.coins[k], 0) + (L.tricks.length - 1) * T.comboBonus;
+      trickPaidAt = now;
+    }
+    trickPop(L.tricks.length > 1 ? `¡Combo! ${names.join(' + ')}` : names[0], coins);
+    if (coins) { award(coins); Sound.reward(); }
+  }
+  const G = T.giant;
+  const zoom = Math.max(1 + (player.size - 1) * (G.camera - 1) / (G.scale - 1), player.moon?.phase === 'chute' ? T.moon.camera : 1);
+  followcam.zoom += (zoom - followcam.zoom) * (1 - Math.exp(-3 * dt));
+  if (player.giant) {
+    scareT -= dt;
+    if (scareT <= 0) { scareT = 0.5; npcs?.scare(player.pos.x, player.pos.z, G.scareRadius * player.size / G.scale); }
+    giantStep -= dt;
+    if (giantStep <= 0 && Math.hypot(player.vel.x, player.vel.z) > 0.5 && !player.jumping) { giantStep = G.stepEvery; Sound.thud(); }
+  }
+}
+
+// tap (or click) the Belgrano statue 5 times = giant
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!player || state !== 'onFoot' || !statuePos) return;
+  const G = CONFIG.tricks.giant, locked = document.pointerLockElement === renderer.domElement;
+  _ndc.set(locked ? 0 : (e.clientX / innerWidth) * 2 - 1, locked ? 0 : -(e.clientY / innerHeight) * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  const along = _v3.copy(statuePos).sub(_ray.ray.origin).dot(_ray.ray.direction);
+  if (along < 0 || along > G.tapRange || _ray.ray.distanceToPoint(statuePos) > G.tapRadius) return;
+  const now = performance.now() / 1000;
+  statueTaps = statueTaps.filter((t) => now - t < CONFIG.tricks.sequenceWindow);
+  statueTaps.push(now);
+  Sound.pop();
+  if (statueTaps.length >= G.taps) { statueTaps = []; player.startGiant(); foundSecret('giant', '🗿 ¡GIGANTE!'); }
+});
+const _ndc = new THREE.Vector2(), _ray = new THREE.Raycaster(), _v3 = new THREE.Vector3();
+
+// driving: 3 quick honks, then gas = turbo
+function turboInput(inp) {
+  const T = CONFIG.tricks.turbo, now = performance.now() / 1000;
+  if (inp.horn && !hornWas) {
+    honks = honks.filter((t) => now - t < T.window);
+    honks.push(now);
+    if (honks.length >= T.honks) { honks = []; turboArmed = now + T.arm; }
+  }
+  hornWas = inp.horn;
+  const gas = inp.throttle > 0;
+  if (gas && !gasWas && now < turboArmed && vehicle.air <= 0) {
+    turboArmed = 0;
+    vehicle.turbo = T.time;
+    Sound.turbo();
+    foundSecret('turbo', '🔥 ¡TURBO!');
+  }
+  gasWas = gas;
 }
 const albumEl = document.getElementById('album');
 albumEl.querySelector('.a-close').addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.remove('album-open'); });
@@ -744,7 +852,7 @@ function firePins() {
   if (spots?.fireStation) { const d = spots.fireStation.door; out.push({ x: d.x, z: d.z, icon: '🚒', edge: !!fires?.fire }); }
   if (fires?.fire) out.push({ x: fires.fire.x, z: fires.fire.z, icon: '🔥', edge: true });
   if (train) { const p = train.cars[0].position; out.push({ x: p.x, z: p.z, icon: '🚂', edge: false }); }
-  if (ramps) for (const r of ramps.list) out.push({ x: r.x, z: r.z, icon: '🔶', edge: false });
+  if (ramps) for (const r of ramps.list) if (!r.mega) out.push({ x: r.x, z: r.z, icon: '🔶', edge: false });
   return out;
 }
 function updateMiniMap(dt) {
@@ -868,6 +976,10 @@ async function boot() {
     scene.add(player.object);
     followcam = new FollowCam(camera, world, facing + Math.PI);
     world_ = world; cityData = city;
+    if (city.landmarks?.monument) { // (secret: tap the statue)
+      const m = city.landmarks.monument.pos, h = monumentFootprint(m, 0).height;
+      statuePos = new THREE.Vector3(m[0], world.groundAt(m[0], m[1], CONFIG.ground.layers.road) + h * 0.7, m[1]);
+    }
     const special = wallet.carPaint && wallet.carPaint.base === choice.look.car ? wallet.carPaint.hex : null;
     car = new Car(world, city, { paint: special || resolveLook(choice.look).car, slot });
     player.character.setHat(wallet.hat);
@@ -984,7 +1096,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { team: () => team, quality: () => quality, goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { team: () => team, quality: () => quality, goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, statue: () => statuePos, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -1023,6 +1135,9 @@ function sendState(dt) {
     ...(mancha ? mancha.stateBits() : [0, 0, 0]), // mancha: playing/it, last tagged, tag counter
     wallet.extra, wallet.modsOn, // accessory, your car's extras
     ...(team ? team.stateBits() : [0, 0, 0]), // team challenge: round, my part, flag
+    state === 'onFoot' ? r(p.flip) : 0, state === 'onFoot' ? r(p.twirl) : 0, // flips and twirls in the air
+    r(c.flipP), r(c.flipR), // the vehicle's flips and barrel rolls
+    (state === 'onFoot' && p.giant ? 1 : 0) | (state === 'onFoot' && p.moon?.phase === 'chute' ? 2 : 0) | (c.turbo > 0 ? 4 : 0), // secrets
   ]);
 }
 
@@ -1089,7 +1204,10 @@ renderer.setAnimationLoop(() => {
     npcs?.update(dt, { focus: player.pos, camera, fleet, player, others: humans });
     const others = npcs ? npcs.circlesNear(player.pos.x, player.pos.z, 6) : [];
     if (!player.knocked) hitByVehicle([...others, ...humans]);
+    if (!switching) secretInputs(inp);
     player.update(dt, inp, followcam.yaw, [...fleetCircles(null), ...others, ...humans]);
+    updateTricks(dt);
+    if (player.jumping || player.events.trick) inp.interact = false; // E in the air is a flip, not "get in"
     for (const v of fleet) v.update(dt, null);
     const target = player.knocked ? null : enterTarget();
     const door = !target && !player.knocked && nearTowerDoor();
@@ -1117,6 +1235,7 @@ renderer.setAnimationLoop(() => {
     const dyn = [...(npcs ? npcs.circlesNear(vehicle.pos.x, vehicle.pos.z, 14, false) : []), ...humans, ...fleetCircles(vehicle)];
     // (humans includes the trencito)
     const painting = !!spots?.paintShop?.job;
+    if (!switching && !painting) turboInput(inp);
     vehicle.update(dt, switching || painting ? null : inp, dyn);
     updatePaintShop(dt, inp);
     collectCoins(vehicle.circles());

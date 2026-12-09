@@ -275,6 +275,17 @@ export class Npcs {
     }
   }
 
+  // something huge is coming (a giant player): everyone within r of (x, z) runs away
+  scare(x, z, r) {
+    for (const p of this.people) {
+      if (!p.active || p.knocked || p.mode === 'flee' || p.keep) continue;
+      const d = Math.hypot(p.pos.x - x, p.pos.z - z);
+      if (d < 1 || d > r) continue;
+      p.flee(this.walk, p.pos.x, p.pos.z, x, z, p.colors, this.world);
+      this.peopleMeshes.setColors(p.slot, p.colors);
+    }
+  }
+
   // a passenger gets out at (x, z) and walks to the sidewalk
   dropOff(x, z, colors) {
     if (!this.walk || !this.people.length) return null;

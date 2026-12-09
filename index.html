@@ -265,6 +265,23 @@
       display: none; position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; color: #fff; text-align: center;
       background: rgba(20, 28, 36, 0.72); border-radius: 14px; font: 600 15px system-ui, sans-serif; max-width: calc(100vw - 320px);
     }
+    /* trick names (tricks and secrets: CONFIG.tricks) */
+    #trick {
+      position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.6); z-index: 6; pointer-events: none;
+      font: 900 30px/1.1 system-ui, sans-serif; color: #FFE14D; text-align: center; white-space: nowrap; opacity: 0;
+      text-shadow: 0 2px 0 #7A3B00, 0 0 12px rgba(0, 0, 0, 0.45); -webkit-text-stroke: 1px #7A3B00;
+    }
+    #trick b { color: #fff; font-size: 0.8em; }
+    #trick b .coin { vertical-align: -2px; }
+    #trick.show { animation: trickpop 1.4s ease-out forwards; }
+    @keyframes trickpop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5) rotate(-6deg); }
+      15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(2deg); }
+      30% { transform: translate(-50%, -50%) scale(1) rotate(0); }
+      80% { opacity: 1; transform: translate(-50%, -60%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -75%) scale(0.95); }
+    }
+    @media (max-width: 600px) { #trick { font-size: 22px; } }
     #mission, #race { top: 10px; padding: 6px 8px 6px 14px; align-items: center; gap: 10px; }
     #race {
       display: none; position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; color: #fff;
@@ -359,6 +376,7 @@
   <div id="mission"><span class="m-text"></span><button type="button" class="m-cancel" aria-label="Cancelar misión">✖</button></div>
   <div id="mission-offer"><div class="m-text"></div><button type="button" class="m-yes lb-btn small">Aceptar</button> <button type="button" class="m-no lb-btn alt small">Ahora no</button></div>
   <div id="coins"><i class="coin"></i><span>0</span></div>
+  <div id="trick"></div>
   <div id="fade"></div>
   <div id="toast"></div>
   <button id="update" type="button"></button>

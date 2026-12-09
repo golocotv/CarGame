@@ -10,6 +10,7 @@ export class FollowCam {
     this.yaw = yaw; // camera sits at pivot + (sin yaw, cos yaw) * distance
     this.pitch = THREE.MathUtils.degToRad(C.startPitchDeg);
     this.dist = C.distance;
+    this.zoom = 1; // farther out and higher (a giant player)
   }
 
   // returns true when the camera is so close the player model should be hidden
@@ -22,14 +23,15 @@ export class FollowCam {
       THREE.MathUtils.degToRad(C.maxPitchDeg),
     );
 
-    const pivot = { x: target.x, y: target.y + C.pivotHeight, z: target.z };
+    const Z = this.zoom, D = C.distance * Z;
+    const pivot = { x: target.x, y: target.y + C.pivotHeight * Z, z: target.z };
     const cp = Math.cos(this.pitch);
     const dir = { x: Math.sin(this.yaw) * cp, y: Math.sin(this.pitch), z: Math.cos(this.yaw) * cp };
-    const far = { x: pivot.x + dir.x * C.distance, y: pivot.y + dir.y * C.distance, z: pivot.z + dir.z * C.distance };
+    const far = { x: pivot.x + dir.x * D, y: pivot.y + dir.y * D, z: pivot.z + dir.z * D };
 
     // pull in immediately when blocked, ease back out when clear
     const t = this.world.raycast(pivot, far);
-    const allowed = Math.max(C.minDistance, t * C.distance - (t < 1 ? C.wallMargin : 0));
+    const allowed = Math.max(C.minDistance, t * D - (t < 1 ? C.wallMargin : 0));
     if (allowed < this.dist) this.dist = allowed;
     else this.dist += (allowed - this.dist) * (1 - Math.exp(-C.returnRate * dt));
 

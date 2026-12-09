@@ -42,7 +42,8 @@ src/
     ramps.js          stunt ramps (Car.stunt does the flying); smoke.js tire smoke and dust
     daynight.js       day/night cycle (sky, lights, stars, streetlights, headlights)
     roads.js          streets, sidewalks, curbs, plaza paving
-  player/             character, walking, jumping, animation, emotes.js (wave, dance, clap, high five)
+  player/             character, walking, jumping and flips, animation, emotes.js (wave, dance, clap, high five),
+                      secrets.js (hidden on purpose: parachute, turbo flames, secret input sequences; CONFIG.tricks)
   vehicle/            car model, arcade driving model (car.js drives any kind: CONFIG.drive), headlights.js, carmods.js
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring), dogs.js

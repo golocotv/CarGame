@@ -46,6 +46,7 @@ export class Input {
       menu: kb.took('KeyQ') || taps.has('menu'), // open/close the menu
       goals: kb.took('KeyO') || taps.has('goals'), // goal board
       help: taps.has('help'), // replay the tour
+      swipe: taps.has('swipeUp') ? 'up' : taps.has('swipeDown') ? 'down' : null, // phone: quick swipe (tricks in the air)
       yaw: -(mx * ms + tx * ts),
       pitch: -(my * ms + ty * ts),
     };
