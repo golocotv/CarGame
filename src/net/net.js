@@ -36,7 +36,7 @@ export class Net {
   static async host(name, look) {
     const net = new Net();
     net.isHost = true;
-    net.me = { id: 0, name: sanitizeName(name), look: sanitizeLook(look) };
+    net.me = { id: 0, name: sanitizeName(name), look: sanitizeLook(look), app: CONFIG.version };
     // the room code goes in the last will, so connect first with a code and change it if it's taken
     for (let tries = 0; tries < 4; tries++) {
       net.code = randomCode();
@@ -69,7 +69,7 @@ export class Net {
           if (id < 0) { this.pub('all', { t: 'full', nonce }); return; }
           this.nonces.set(nonce, id);
         }
-        const p = { id, name: sanitizeName(msg.name), look: sanitizeLook(msg.look) };
+        const p = { id, name: sanitizeName(msg.name), look: sanitizeLook(msg.look), app: cleanApp(msg.app) };
         const isNew = !this.players.has(id);
         this.players.set(id, p);
         this.seen.set(id, performance.now());
@@ -132,7 +132,7 @@ export class Net {
           if (msg.t === 'full' || msg.t === 'welcome') { clearTimeout(timer); resolve(msg); }
         };
         mqtt.subscribe(net.topic('all'));
-        setTimeout(() => net.pub('host', { t: 'hello', nonce: net.nonce, name: sanitizeName(name), look: sanitizeLook(look) }), 300);
+        setTimeout(() => net.pub('host', { t: 'hello', nonce: net.nonce, name: sanitizeName(name), look: sanitizeLook(look), app: CONFIG.version }), 300);
       });
       if (!welcome) { mqtt.close(); throw new Error(`La sala ${code} no responde`); }
       if (welcome.t === 'full') { mqtt.close(); throw new Error('La sala está llena'); }
@@ -152,7 +152,7 @@ export class Net {
 
   addRemote(p) {
     if (!p || !Number.isInteger(p.id) || p.id === this.you || p.id < 0 || p.id >= CONFIG.net.maxPlayers) return null;
-    const clean = { id: p.id, name: sanitizeName(p.name), look: sanitizeLook(p.look) };
+    const clean = { id: p.id, name: sanitizeName(p.name), look: sanitizeLook(p.look), app: cleanApp(p.app) };
     this.players.set(clean.id, clean);
     this.seen.set(clean.id, performance.now());
     return clean;
@@ -260,10 +260,24 @@ function parse(text) {
   try { const m = JSON.parse(text); return m && typeof m === 'object' ? m : null; } catch { return null; }
 }
 
+// States from other versions are fine: fields are only ever added at the end, so a shorter state is padded
+// with zeros (the feature is just off) and a longer one is cut (fields we don't know yet).
+const MIN_STATE = 18;
 function cleanState(d) {
-  if (!Array.isArray(d) || d.length !== STATE_LEN) return null;
+  if (!Array.isArray(d) || d.length < MIN_STATE || d.length > 64) return null;
   for (const v of d) if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 5000) return null;
-  return d;
+  const out = d.slice(0, STATE_LEN);
+  while (out.length < STATE_LEN) out.push(0);
+  return out;
+}
+
+// game version of a player ("25.0"), or '' if they didn't say (older versions)
+function cleanApp(v) { return typeof v === 'string' && /^\d{1,3}(\.\d{1,3})?$/.test(v) ? v : ''; }
+
+// is version a newer than b? ("25.0" vs "24.1")
+export function newerVersion(a, b) {
+  const [a1, a2 = 0] = String(a).split('.').map(Number), [b1, b2 = 0] = String(b).split('.').map(Number);
+  return a1 > b1 || (a1 === b1 && a2 > b2);
 }
 
 function randomCode() {

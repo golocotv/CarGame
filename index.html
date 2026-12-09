@@ -103,6 +103,12 @@
       background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 18px; opacity: 0; transition: opacity 200ms; pointer-events: none;
     }
     #toast.show { opacity: 1; }
+    #update {
+      display: none; position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 9; border: none;
+      background: #2F7A3E; color: #fff; font: 700 14px system-ui, sans-serif; padding: 9px 16px; border-radius: 18px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); cursor: pointer;
+    }
+    body.has-update #update { display: block; }
     #rotate {
       display: none; position: fixed; inset: 0; background: #2E3A44; color: #fff;
       place-items: center; font-size: 22px; text-align: center; z-index: 10;
@@ -347,6 +353,7 @@
   <div id="coins"><i class="coin"></i><span>0</span></div>
   <div id="fade"></div>
   <div id="toast"></div>
+  <button id="update" type="button"></button>
   <div id="touch-buttons">
     <button data-hold="up" aria-label="Subir">▲</button>
     <button data-hold="down" aria-label="Bajar">▼</button>

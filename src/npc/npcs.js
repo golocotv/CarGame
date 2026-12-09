@@ -40,6 +40,7 @@ export class Npcs {
       }
     }
     this.people = [];
+    this.peopleLimit = Infinity; this.vehicleLimit = Infinity; // speed mode (setLimits)
     const np = this.walk ? N.counts.people : 0;
     for (let i = 0; i < np; i++) this.people.push(new Pedestrian(i));
     this.peopleMeshes = new PeopleMeshes(N.counts.people + riders);
@@ -98,6 +99,11 @@ export class Npcs {
     // vehicles
     let spawned = 0;
     for (const v of this.vehicles) {
+      if (v.off) { // speed mode: fewer vehicles (they leave when out of sight)
+        if (v.active && !this.visible(v.x, v.z, 4)) { v.release(this.road); v.active = false; }
+        if (v.active) v.update(dt, obs);
+        continue;
+      }
       const far = !v.active || dist(v, ctx.focus) > N.vehicleDespawn;
       const stuck = v.active && v.stuckT > N.stuckRespawn;
       if ((far || stuck) && (this.first || !v.active || !this.visible(v.x, v.z, 4) || dist(v, ctx.focus) > N.vehicleDespawn * 1.6)) {
@@ -114,6 +120,10 @@ export class Npcs {
     const pctx = { vehicles: movers, world: this.world };
     let pspawned = 0;
     for (const p of this.people) {
+      if (p.slot >= this.peopleLimit) { // speed mode: fewer people (leave when out of sight)
+        if (p.active && !p.keep && !p.giver && !this.visible(p.pos.x, p.pos.z, 1.5)) p.active = false;
+        continue;
+      }
       const far = !p.active || (!p.keep && dist(p.pos, ctx.focus) > N.peopleDespawn); // keep: waiting for you (missions)
       if (far && (this.first || !p.active || !this.visible(p.pos.x, p.pos.z, 1.5))) {
         if (pspawned < 3 || this.first) { if (this.spawnPerson(p, ctx)) pspawned++; }
@@ -291,6 +301,16 @@ export class Npcs {
   }
 
   // ------------------------------------------------------------ instances
+  // speed mode: only this share of the people and vehicles
+  setLimits(people, traffic) {
+    this.peopleLimit = Math.round(this.people.length * people);
+    const seen = {}; // per kind, so every kind keeps at least one
+    for (const v of this.vehicles) {
+      const k = (seen[v.kind] = (seen[v.kind] || 0) + 1);
+      v.off = k > Math.max(1, Math.ceil((CONFIG.npc.counts[v.kind] || 0) * traffic));
+    }
+  }
+
   // townspeople near (x, z) react to a player's emote ('wave' -> wave back, 'clap' -> clap along)
   reactAround(x, z, name) {
     const E = CONFIG.emotes;

@@ -13,7 +13,10 @@ A low-poly 3D copy of central Luján (Plaza Belgrano) that you can walk around a
 5. **Never edit `data/raw/`.** It holds the original OpenStreetMap export.
 6. **Commit after each working step** with a short message saying what works now.
    When the change is something players can see, bump `CONFIG.version` (new feature: next whole number, e.g. 9.0 → 10.0;
-   fix or tweak: +0.1), add a line to `CHANGELOG.md`, and tag the commit `vX.Y`.
+   fix or tweak: +0.1), put the same number in `version.json` (players on an older copy get an "update" button),
+   add a line to `CHANGELOG.md`, and tag the commit `vX.Y`.
+   Multiplayer state: only ever **append** fields to the end of the state array (main.js `sendState`, remotes.js);
+   never reorder or remove, so friends on other versions can still play together.
 7. **Performance is a feature.** Check the budget below before adding geometry.
 
 ## Stack
@@ -52,7 +55,7 @@ src/
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision, chase camera, towercam.js (Basílica lookout)
   collision.js        2D (XZ-plane) collision against footprints
-  ui/                 shop.js (paint booth: special paints, hats), minimap.js, tour.js, lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
+  ui/                 shop.js (paint booth: special paints, hats), minimap.js, tour.js, quality.js (speed mode), lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
 data/
   raw/lujan.osm       original OSM export (read-only)
   city.json           output of the conversion script; what the game loads

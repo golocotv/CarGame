@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '24.0',
+  version: '25.0',
 
   dataUrl: 'data/city.json',
 
@@ -357,6 +357,21 @@ export const CONFIG = {
     reach: 1.6, // m from the vehicle to get in
     exitMaxSpeed: 3, // m/s: the driver has to slow down to let you out
   },
+
+  // Automatic speed mode (ui/quality.js): measured over `window` s; `slowWindows` slow windows in a row -> one level down
+  quality: {
+    storageKey: 'lujan-quality',
+    warmup: 6, window: 2, minFps: 26, slowWindows: 3,
+    // pixels: × the normal pixel ratio; far: view distance (m); fog: density; people/traffic: share of the normal numbers
+    levels: [
+      { name: 'alta', pixels: 1, far: 2600, fog: 0.00095, people: 1, traffic: 1 },
+      { name: 'media', pixels: 0.8, far: 900, fog: 0.0019, people: 0.7, traffic: 0.75 },
+      { name: 'baja', pixels: 0.65, far: 600, fog: 0.003, people: 0.45, traffic: 0.55 },
+    ],
+  },
+
+  // New version check: version.json (must match `version` above) is fetched now and then
+  update: { checkEveryS: 300 },
 
   // Mini-map (top-left): turns with the camera; places you can go into are pinned to the edge when far
   minimap: {

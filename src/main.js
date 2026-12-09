@@ -24,6 +24,8 @@ import { Shop } from './ui/shop.js';
 import { MiniMap } from './ui/minimap.js';
 import { Goals } from './missions/goals.js';
 import { Tour } from './ui/tour.js';
+import { Quality } from './ui/quality.js';
+import { newerVersion } from './net/net.js';
 import { Sound } from './audio/sound.js';
 import { Bubble } from './ui/bubble.js';
 import { Missions } from './missions/missions.js';
@@ -891,6 +893,8 @@ async function boot() {
     if (!params.has('nonpc')) { // ?nonpc: no traffic or people (performance comparison)
       npcs = new Npcs(city, world);
       npcs.onHit = (x, z) => Sound.bonk(x, z);
+      const QL = CONFIG.quality.levels[quality.level];
+      npcs.setLimits(QL.people, QL.traffic);
       if (missions) missions.npcs = npcs;
       dogs = new Dogs(city, world);
       scene.add(dogs.group);
@@ -916,8 +920,8 @@ boot().catch((err) => {
 
 function startMultiplayer() {
   remotes = new Remotes(scene);
-  for (const p of net.players.values()) remotes.add(p);
-  net.on('join', (p) => { remotes.add(p); toast(`${p.name} se unió`); updateRoom(); })
+  for (const p of net.players.values()) { remotes.add(p); checkFriendVersion(p); }
+  net.on('join', (p) => { remotes.add(p); toast(`${p.name} se unió`); checkFriendVersion(p); updateRoom(); })
     .on('leave', (p) => { remotes.remove(p.id); toast(`${p.name} se fue`); updateRoom(); })
     .on('state', (id, d) => remotes.push(id, d))
     .on('closed', () => {
@@ -958,7 +962,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { quality: () => quality, goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -1004,6 +1008,44 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
+
+// ---------------------------------------------------------------- speed mode and new-version check
+const basePixelRatio = renderer.getPixelRatio();
+const quality = new Quality((level) => {
+  const L = CONFIG.quality.levels[level];
+  renderer.setPixelRatio(basePixelRatio * L.pixels);
+  renderer.setSize(innerWidth, innerHeight);
+  camera.far = L.far; camera.updateProjectionMatrix();
+  scene.fog.density = L.fog;
+  npcs?.setLimits(L.people, L.traffic);
+});
+let lastReal = performance.now();
+function updateQuality() {
+  const now = performance.now(), real = (now - lastReal) / 1000;
+  lastReal = now;
+  if (state === 'fly') return;
+  if (quality.update(real)) toast('Bajé un poco los detalles para que ande más rápido');
+}
+
+// version.json says which version is on the web; if it's newer than this one, offer to reload
+const updateEl = document.getElementById('update');
+updateEl.addEventListener('click', (e) => { e.stopPropagation(); location.reload(); });
+async function checkVersion() {
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const v = (await r.json()).version;
+    if (newerVersion(v, CONFIG.version)) { updateEl.textContent = `Hay una versión nueva (v${v}) · tocá para actualizar`; document.body.classList.add('has-update'); }
+  } catch { /* offline: fine */ }
+}
+checkVersion();
+setInterval(checkVersion, CONFIG.update.checkEveryS * 1000);
+
+// friends on another version of the game
+function checkFriendVersion(p) {
+  if (!p.app) toast(`${p.name} tiene una versión vieja del juego: que recargue la página`);
+  else if (newerVersion(p.app, CONFIG.version)) toast('Tu amigo tiene una versión más nueva: tocá el aviso de abajo para actualizar'), checkVersion();
+  else if (newerVersion(CONFIG.version, p.app)) toast(`${p.name} tiene una versión vieja (v${p.app}): que recargue la página`);
+}
 
 const clock = new THREE.Clock();
 let lastInp = null; // this frame's input (driving), for the horn and engine sounds
@@ -1115,6 +1157,7 @@ renderer.setAnimationLoop(() => {
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   debug.update(renderer);
+  updateQuality();
 });
 
 // Gradient sky dome that follows the camera (not affected by fog).
