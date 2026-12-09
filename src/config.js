@@ -3,7 +3,7 @@
 export const CONFIG = {
   // game version, shown in the lobby and the corner label. Bump it with every change players can see
   // (new feature: next whole number; fix or tweak: +0.1) and add a line to CHANGELOG.md.
-  version: '22.0',
+  version: '23.0',
 
   dataUrl: 'data/city.json',
 
@@ -251,6 +251,41 @@ export const CONFIG = {
     value: 1, // wallet coins per rush coin
     winReward: 10,
     color: '#FF8A3D', emissive: '#5A2400',
+  },
+
+  // Goal board (🎯 Objetivos): `slots` goals at a time; on = the game event that counts; never-done goals come first
+  goals: {
+    slots: 3,
+    list: [
+      { id: 'coins', on: 'coin', count: 10, reward: 5, icon: '🟡', text: 'Juntá 10 monedas', short: 'Monedas', tip: 'Están por todo el pueblo: pasá por encima' },
+      { id: 'tower', on: 'tower', count: 1, reward: 5, icon: '⛪', text: 'Subí a la torre de la Basílica', short: 'Torre', tip: 'Andá a la puerta grande (⛪ en el mapa)' },
+      { id: 'five', on: 'five', count: 3, reward: 6, icon: '✋', text: 'Chocá los cinco con 3 personas', short: 'Chocar', tip: '☰ Menú → Chocar, al lado de alguien' },
+      { id: 'drive', on: 'drive', count: 3, reward: 10, icon: '🚗', text: 'Manejá 3 vehículos distintos', short: 'Vehículos', tip: 'Acercate a un auto, moto o colectivo y tocá Subir' },
+      { id: 'train', on: 'train', count: 1, reward: 6, icon: '🚂', text: 'Paseá en el trencito', short: 'Trencito', tip: 'Para frente a la Basílica (🚂 en el mapa)' },
+      { id: 'paint', on: 'paint', count: 1, reward: 6, icon: '🎨', text: 'Pintá un vehículo', short: 'Pintar', tip: 'Entrá manejando al taller (🎨 en el mapa) y frená' },
+      { id: 'dance', on: 'dance', count: 1, reward: 4, icon: '💃', text: 'Bailá cerca de la gente', short: 'Bailar', tip: '☰ Menú → Bailar, al lado de gente' },
+      { id: 'dog', on: 'dog', count: 1, reward: 5, icon: '🐶', text: 'Hacete amigo de un perro', short: 'Perro', tip: '☰ Menú → Silbar, cerca de un perro' },
+      { id: 'mission', on: 'mission', count: 1, reward: 8, icon: '❗', text: 'Ayudá a alguien con un ❗', short: 'Ayudar', tip: 'Gente con ❗ te pide un viaje o una entrega' },
+      { id: 'race', on: 'race', count: 1, reward: 8, icon: '🏁', text: 'Terminá la vuelta a la plaza', short: 'Carrera', tip: 'Pasá por el arco a cuadros (🏁 en el mapa)' },
+      { id: 'sticker', on: 'sticker', count: 2, reward: 8, icon: '📒', text: 'Encontrá 2 figuritas', short: 'Figuritas', tip: '☰ Menú → Álbum tiene pistas' },
+      { id: 'fire', on: 'fire', count: 1, reward: 12, icon: '🔥', text: 'Apagá un incendio', short: 'Incendio', tip: 'Subí a la autobomba en el cuartel (🚒 en el mapa)' },
+      { id: 'buy', on: 'buy', count: 1, reward: 4, icon: '🎩', text: 'Comprá algo en la tienda', short: 'Tienda', tip: 'Entrá caminando al taller de pintura' },
+      { id: 'coins2', on: 'coin', count: 25, reward: 12, icon: '💰', text: 'Juntá 25 monedas', short: 'Monedas', tip: 'Manejando por las calles también se juntan' },
+      { id: 'five2', on: 'five', count: 8, reward: 12, icon: '🙌', text: 'Chocá los cinco con 8 personas', short: 'Chocar', tip: 'Cada persona del pueblo vale una vez' },
+    ],
+  },
+
+  // First-time tour (phone / desk: different wording for touch or keyboard)
+  tour: {
+    steps: [
+      { phone: '¡Bienvenid@ a Luján! Caminá con el dedo en la izquierda de la pantalla y mirá arrastrando a la derecha.',
+        desk: '¡Bienvenid@ a Luján! Caminá con WASD (Shift corre) y hacé clic para mirar con el mouse.' },
+      { phone: 'El botón grande de acción cambia según dónde estés: subir a un auto, a la torre, al trencito, chocar los cinco…',
+        desk: 'La tecla E hace la acción de donde estés: subir a un auto, a la torre, al trencito, chocar los cinco…' },
+      { text: 'El mapa de arriba muestra lugares: ⛪ la torre · 🎨 el taller · 🚒 los bomberos · 🚂 el trencito · ❗ gente que necesita ayuda.' },
+      { phone: 'En ☰ Menú tenés gestos, frases, el álbum de figuritas y más.', desk: 'En ☰ Menú (tecla Q) tenés gestos, frases, el álbum de figuritas y más.' },
+      { text: '🎯 Arriba a la izquierda está tu próximo objetivo. Cada uno te da monedas para la tienda. ¡A jugar!' },
+    ],
   },
 
   // Stickers (figuritas) hidden around town; the album (📒 / B) shows what you found and hints for the rest

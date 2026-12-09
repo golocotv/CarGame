@@ -5,6 +5,7 @@ Each version is tagged in git (`v9.0`, …). New feature = next whole number; fi
 
 | Version | What's new |
 |---|---|
+| 23.0 | 🎯 Goal board: 3 small goals at a time that pay coins and lead you through everything in town (next goal shown by your coins); first-time tour (☰ Menú → Ayuda to see it again) |
 | 22.0 | Cleaner screen: one ☰ Menú (gestures, phrases, album, dog, mancha, sound), one action button (also "✋ Chocar" next to a friend), messages take turns; shorter, brighter night; fires only near the station or in the fire truck; "Gran vuelta" race removed |
 | 21.0 | More hats (gorro de lana, gorrito de fiesta) and accessories (anteojos, bufanda, mochila, camiseta albiceleste, capa); car extras for your own car (alerón, franjas, neón); 12 stickers (figuritas) hidden around town with an album (📒 / B) |
 | 20.0 | Dogs in the plaza and parks: whistle (G / 🐶) and one follows you; mancha (tag) in rooms (🏃 / M): pass the red ring by touching someone, vehicles are "casa" |

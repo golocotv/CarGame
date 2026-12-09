@@ -75,6 +75,7 @@ export class Races {
     const record = !best || t < best;
     if (record) { W.records[id] = t; W.save(); }
     this.noteRoom(id, 'vos', t);
+    this.hooks.completed?.(id);
     let coins = 0;
     if (W.once(`race:${id}`)) coins += R.firstReward;
     if (record && best) coins += R.recordReward;

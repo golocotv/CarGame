@@ -22,6 +22,8 @@ import { Wallet } from './rewards/wallet.js';
 import { Coins } from './rewards/coins.js';
 import { Shop } from './ui/shop.js';
 import { MiniMap } from './ui/minimap.js';
+import { Goals } from './missions/goals.js';
+import { Tour } from './ui/tour.js';
 import { Sound } from './audio/sound.js';
 import { Bubble } from './ui/bubble.js';
 import { Missions } from './missions/missions.js';
@@ -157,6 +159,7 @@ function enterVehicle(target) {
     else player.object.visible = false;
     chasecam.reset(vehicle, followcam.yaw);
     setState('driving');
+    goal('drive', vehicle.kind);
     if (wallet.once(`drive:${vehicle.kind}`)) award(CONFIG.rewards.newVehicle, `¡Primera vez en ${CONFIG.rewards.kindNames[vehicle.kind] || 'este vehículo'}!`);
   });
 }
@@ -248,7 +251,7 @@ function updateMenu(inp) {
     if (open) { document.exitPointerLock?.(); toggleChat(false); document.body.classList.remove('album-open'); }
     return;
   }
-  if (inp.emote >= 0 || inp.chat || inp.whistle || inp.tag || inp.album || inp.goals) document.body.classList.remove('menu-open');
+  if (inp.emote >= 0 || inp.chat || inp.whistle || inp.tag || inp.album || inp.goals || inp.help) document.body.classList.remove('menu-open');
 }
 
 // a friend on foot right next to you: the action button offers a high five
@@ -265,6 +268,7 @@ function friendForFive() {
 function doEmote(name) {
   const E = CONFIG.emotes;
   if (name !== 'five') {
+    if (name === 'dance' && npcs && npcs.people.some((p) => p.active && Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z) < CONFIG.emotes.reactRadius)) goal('dance');
     if (player.startEmote(name) && npcs) {
       if (name === 'wave') npcs.reactAround(player.pos.x, player.pos.z, 'wave'); // they wave back
       else if (name === 'dance') npcs.reactAround(player.pos.x, player.pos.z, 'clap'); // and clap when you dance
@@ -312,6 +316,7 @@ function updateHighFive() {
   me.slap = me.t;
   me.end = me.t + E.afterSlap;
   Sound.clap();
+  goal('five');
   burst.fire((player.pos.x + other.x) / 2, player.y + 2.05 * player.character.scale, (player.pos.z + other.z) / 2);
   toast(name ? `¡Chocaste los cinco con ${name}!` : '¡Choque de cinco!');
 }
@@ -392,6 +397,7 @@ function startRide(r) {
     chasecam.reset(rideView, followcam.yaw);
     setState('riding');
     toast(r.isTrain ? '¡Paseo en trencito! Bajate cuando quieras' : `Vas con ${r.name}`);
+    if (r.isTrain) goal('train');
     if (r.isTrain && wallet.once('train')) setTimeout(() => award(CONFIG.trencito.firstRide, '¡Primer paseo en trencito!'), 1200);
   });
 }
@@ -452,6 +458,7 @@ function enterTower() {
     towercam.start(spots.basilica.top);
     setState('tower');
     if (spots.basilica) Sound.bells(spots.basilica.top.x, spots.basilica.top.z, 2);
+    goal('tower');
     if (stickers) setTimeout(() => foundSticker(stickers.takeId('tower')), 3200);
     const tc = coins?.tower;
     if (tc?.on) { coins.takeCoin(tc); award(CONFIG.coins.towerValue, '¡Moneda de la torre!'); }
@@ -541,6 +548,7 @@ albumEl.querySelector('.a-close').addEventListener('click', (e) => { e.stopPropa
 function foundSticker(s) {
   if (!s) return;
   award(CONFIG.stickers.reward, `¡Figurita: ${s.name}! (${stickers.count}/${stickers.items.length})`);
+  goal('sticker');
   if (stickers.count === stickers.items.length && wallet.once('album')) setTimeout(() => award(CONFIG.stickers.albumReward, '¡Álbum completo!'), 1800);
 }
 
@@ -563,7 +571,7 @@ function updateDogsAndTag(dt, inp) {
     if (inp?.whistle && onFoot) {
       Sound.whistle();
       const r = dogs.whistle(player.pos.x, player.pos.z);
-      if (r?.come) { toast('¡Vení, perrito!'); if (wallet.once('dog')) setTimeout(() => award(CONFIG.dogs.firstFriend, '¡Tenés un amigo!'), 1500); }
+      if (r?.come) { goal('dog'); toast('¡Vení, perrito!'); if (wallet.once('dog')) setTimeout(() => award(CONFIG.dogs.firstFriend, '¡Tenés un amigo!'), 1500); }
       else if (r?.stay) toast('¡Quieto!');
       else toast('No hay perros cerca');
     }
@@ -616,7 +624,7 @@ function updateFireTruck(dt, inp) {
     sprayT -= dt;
     if (sprayT <= 0) { sprayT = 0.25; Sound.spray(0.3); npcs?.soak(n.from.x, n.from.z, n.dx, n.dz, W.reach, W.coneDeg); }
     const hit = fires?.hose(dt, n.from, n.dx, n.dz);
-    if (hit === 'out') award(S.fire.reward, '¡Apagaste el incendio!');
+    if (hit === 'out') { award(S.fire.reward, '¡Apagaste el incendio!'); goal('fire'); }
   }
   water.update(dt);
   // friends spraying
@@ -702,12 +710,28 @@ function updateMiniMap(dt) {
 const coinBurst = new Burst(CONFIG.coins.burstColor);
 scene.add(coinBurst.mesh);
 function showCoins(delta = 0) {
-  if (delta < 0) Sound.buy();
+  if (delta < 0) { Sound.buy(); goal('buy'); }
   coinsEl.querySelector('span').textContent = wallet.coins;
   if (delta > 0) { coinsEl.classList.remove('pop'); void coinsEl.offsetWidth; coinsEl.classList.add('pop'); }
 }
 wallet.onChange = showCoins;
 showCoins();
+
+// goal board and first-time tour
+const goals = new Goals(wallet, { award: (n, text) => award(n, text), sound: Sound });
+const goal = (name, data) => goals.event(name, data);
+const tour = new Tour(isPhone);
+document.querySelector('#goals .g-close').addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.remove('goals-open'); });
+function updateGoalsUi(inp) {
+  coinsEl.parentElement && document.documentElement.style.setProperty('--coins-w', `${coinsEl.offsetWidth + 8}px`);
+  if (!inp) return;
+  if (inp.goals) {
+    const open = !document.body.classList.contains('goals-open');
+    document.body.classList.toggle('goals-open', open);
+    if (open) document.exitPointerLock?.();
+  }
+  if (inp.help) tour.start();
+}
 
 function award(n, text = '') {
   wallet.add(n);
@@ -721,6 +745,7 @@ function collectCoins(circles) {
     award(CONFIG.coins.value);
     coinBurst.fire(c.x, c.y, c.z);
     Sound.coin();
+    goal('coin');
   }
 }
 
@@ -748,6 +773,7 @@ function updatePaintShop(dt, inp) {
         wallet.save();
       }
       if (wallet.once(`paint:${job.paint}`)) award(CONFIG.rewards.newPaint, '¡Color nuevo!');
+      goal('paint');
     }
     return;
   }
@@ -798,7 +824,7 @@ async function boot() {
     scene.add(coins.mesh);
     minimap = new MiniMap(city, spots);
     missions = new Missions(city, spots, npcs, {
-      award, toast, sound: Sound,
+      award, toast, sound: Sound, completed: () => goal('mission'),
       playerPos: () => player.pos,
       carry: (box, on) => { if (on) player.character.rig.add(box); else player.character.rig.remove(box); },
       dropOff: (colors) => { // the passenger gets out on the vehicle's right side
@@ -807,7 +833,7 @@ async function boot() {
       },
     });
     scene.add(missions.group);
-    races = new Races(city, world, { award, toast, sound: Sound, wallet });
+    races = new Races(city, world, { award, toast, sound: Sound, wallet, completed: () => goal('race') });
     scene.add(races.group);
     if (spots?.fireStation) {
       const sp = spots.fireStation.truckSpot();
@@ -843,6 +869,8 @@ async function boot() {
     }
   }
   document.getElementById('loading').remove();
+  // first time: a short tour of the screen
+  if (player && !wallet.done.has('tour')) { tour.onDone = () => wallet.once('tour'); setTimeout(() => tour.start(), 800); }
 }
 
 boot().catch((err) => {
@@ -894,7 +922,7 @@ function hitByVehicle(circles) {
   }
 }
 
-if (params.has('debug')) window.game = { stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
+if (params.has('debug')) window.game = { goals, tour, stickers: () => stickers, dogs: () => dogs, mancha: () => mancha, train: () => train, fires: () => fires, truck: () => stationTruck, races: () => races, rush: () => rush, missions: () => missions, wallet, coins: () => coins, shop, net: () => net, remotes: () => remotes, player: () => player, car: () => car, vehicle: () => vehicle, fleet: () => fleet, npcs: () => npcs, spots: () => spots, state: () => state, camera, tower: () => (nearTowerDoor() ? (enterTower(), true) : false), enter: () => { const t = enterTarget(); if (t) enterVehicle(t); return !!t; } }; // console inspection
 
 function updateRoom() {
   if (!net) return;
@@ -1025,6 +1053,7 @@ renderer.setAnimationLoop(() => {
     if (inp.interact && !switching) exitTower();
   }
   updateMenu(frameInp);
+  updateGoalsUi(frameInp);
   if (player) updateChat(dt, frameInp);
   if (missions && player && (state === 'onFoot' || state === 'driving') && !switching) {
     missionPins = missions.update(dt, { state, player, vehicle, ok: frameInp?.ok, racing: !!races?.active });

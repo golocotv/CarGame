@@ -43,7 +43,7 @@ src/
   npc/                traffic and pedestrians: roadnet.js (lanes, sidewalks), vehicles.js,
                       pedestrians.js, models.js (instanced meshes), npcs.js (spawning, wiring), dogs.js
   races/              races.js (time trials), rush.js (coin race in a room), mancha.js (tag in a room)
-  missions/           missions.js (taxi rides, deliveries, colectivo routes)
+  missions/           missions.js (taxi rides, deliveries, colectivo routes), goals.js (goal board)
   rewards/            coins.js (coins around town), wallet.js (your coins and purchases, saved on the device),
                       stickers.js (figuritas and the album)
   net/                multiplayer: mqtt.js (minimal client), net.js (rooms, validates input), remotes.js (other players)
@@ -51,7 +51,7 @@ src/
   input/              keyboard.js, touch.js (joystick and buttons), input.js (merged state)
   camera/             follow camera with wall collision, chase camera, towercam.js (Basílica lookout)
   collision.js        2D (XZ-plane) collision against footprints
-  ui/                 shop.js (paint booth: special paints, hats), minimap.js, lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
+  ui/                 shop.js (paint booth: special paints, hats), minimap.js, tour.js, lobby.js (name, look, clothes, car color; solo/create/join), debug FPS overlay
 data/
   raw/lujan.osm       original OSM export (read-only)
   city.json           output of the conversion script; what the game loads

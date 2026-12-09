@@ -242,6 +242,7 @@ export class Missions {
       const bonus = A.kind === 'taxi' ? M.taxiBonus : 0;
       this.finish();
       this.hooks.award(A.reward + bonus, `¡${A.name} llegó${bonus ? ' (en taxi)' : ''}!`);
+      this.hooks.completed?.('taxi');
     }
   }
 
@@ -250,6 +251,7 @@ export class Missions {
       this.hooks.carry(this.box, false);
       this.finish();
       this.hooks.award(A.reward, '¡Paquete entregado!');
+      this.hooks.completed?.('delivery');
     }
   }
 
@@ -288,7 +290,7 @@ export class Missions {
         A.wait = 0;
         A.i++;
         this.hooks.sound.pop();
-        if (A.i >= A.stops.length) { this.finish(); this.hooks.award(A.reward, '¡Recorrido completo!'); return; }
+        if (A.i >= A.stops.length) { this.finish(); this.hooks.award(A.reward, '¡Recorrido completo!'); this.hooks.completed?.('bus'); return; }
         A.dest = A.stops[A.i];
         this.showBeacon(A.dest.x, A.dest.z);
       }
